@@ -116,7 +116,11 @@ config :mdns_lite,
 
 config :cpd_doc,
   historial: "/data/cpd_doc/historial.log",
-  epoca: "/data/cpd_doc/epoca"
+  epoca: "/data/cpd_doc/epoca",
+  # Diego's web, on every interface of the Pi: http://<ip of the Pi>:4000.
+  # No login: anyone on the router's network can edit through it.
+  web: 4000,
+  web_ip: {0, 0, 0, 0}
 
 # Import target specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

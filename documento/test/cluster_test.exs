@@ -221,6 +221,7 @@ defmodule CpdDoc.ClusterTest do
     malla(c)
     texto = String.duplicate("0123456789", 300)
     :ok = llamar(c.pa, CpdDoc, :insertar, [0, texto])
+    assert eventualmente(fn -> llamar(c.pb, CpdDoc, :texto) == texto end)
     :ok = llamar(c.pb, CpdDoc, :insertar, [1500, "[b]"])
 
     esperado = String.slice(texto, 0, 1500) <> "[b]" <> String.slice(texto, 1500, 3000)

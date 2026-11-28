@@ -52,12 +52,25 @@ defmodule CpdDoc.Treedoc do
     visibles = sin_borrados(orden, doc.borrados)
 
     if is_integer(i) and i >= 0 and i <= length(visibles) do
-      p = anterior(visibles, i)
-      lugar = {:entre, p, siguiente(orden, p)}
-      colocados = balancear(Enum.with_index(caracteres, seq0 + 1), lugar, nodo)
-      {:ok, en_orden(colocados)}
+      {:ok, colocar(orden, anterior(visibles, i), caracteres, seq0, nodo)}
     else
       {:error, :posicion_invalida}
+    end
+  end
+
+  def preparar_insercion_tras(doc, ancla, caracteres, seq0, nodo) do
+    if ancla == [] or Map.has_key?(doc.atomos, ancla) do
+      {:ok, colocar(orden(doc), ancla, caracteres, seq0, nodo)}
+    else
+      {:error, :ancla_desconocida}
+    end
+  end
+
+  def preparar_borrado_ids(doc, posids) do
+    if Enum.all?(posids, fn p -> Map.has_key?(doc.atomos, p) end) do
+      {:ok, Enum.reject(Enum.uniq(posids), fn p -> MapSet.member?(doc.borrados, p) end)}
+    else
+      {:error, :id_desconocido}
     end
   end
 
@@ -77,6 +90,11 @@ defmodule CpdDoc.Treedoc do
 
   def aplicar(doc, %{op: :del, pos: posid}) do
     %{doc | borrados: MapSet.put(doc.borrados, posid)}
+  end
+
+  defp colocar(orden, p, caracteres, seq0, nodo) do
+    lugar = {:entre, p, siguiente(orden, p)}
+    en_orden(balancear(Enum.with_index(caracteres, seq0 + 1), lugar, nodo))
   end
 
   defp balancear([], _lugar, _nodo) do

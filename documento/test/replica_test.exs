@@ -5,6 +5,8 @@ defmodule CpdDoc.ReplicaTest do
 
   alias CpdDoc.Historial
 
+  import CpdDoc.Nodos, only: [eventualmente: 1]
+
   @moduletag :tmp_dir
 
   setup %{tmp_dir: dir} do
@@ -100,32 +102,96 @@ defmodule CpdDoc.ReplicaTest do
     assert CpdDoc.texto() == "hi"
   end
 
-  test "si no puede guardar una operación remota no la aplica (llegará otra vez)", %{
+  test "si no puede guardar una operación remota la deja en espera y reintenta sola", %{
     archivo: archivo
   } do
+    Application.put_env(:cpd_doc, :replica, disco_base_ms: 50, disco_max_ms: 400)
+    on_exit(fn -> Application.delete_env(:cpd_doc, :replica) end)
     pid = start_supervised!(CpdDoc.Replica)
     {:ok, salida} = StringIO.open("")
     Process.group_leader(pid, salida)
     GenServer.cast(Crdt.Replica, {:remote, op(1, "h")})
     assert CpdDoc.texto() == "h"
 
-    :sys.replace_state(Crdt.Replica, fn e ->
-      :file.close(e.fd)
-      e
-    end)
-
+    File.chmod!(archivo, 0o444)
+    :sys.replace_state(Crdt.Replica, fn e -> :file.close(e.fd) && e end)
     GenServer.cast(Crdt.Replica, {:remote, op(2, "i")})
+
     assert CpdDoc.texto() == "h"
-    assert elem(StringIO.contents(salida), 1) =~ "no se pudo guardar"
     assert CpdDoc.estado().reloj == %{x: 1}
+    assert [{:x, 2, _}] = CpdDoc.estado().en_espera
+    assert {:fallando, 1, 50, _} = CpdDoc.estado().disco
 
-    :sys.replace_state(Crdt.Replica, fn e ->
-      {:ok, fd} = Historial.abrir(archivo)
-      %{e | fd: fd}
-    end)
+    # Backoff doubles up to the cap while the disk keeps failing.
+    assert eventualmente(fn ->
+             match?({:fallando, n, 400, _} when n >= 4, CpdDoc.estado().disco)
+           end)
 
-    GenServer.cast(Crdt.Replica, {:remote, op(2, "i")})
+    # The disk comes back. Nobody sends anything again, no nodeup, no hello.
+    File.chmod!(archivo, 0o644)
+    assert eventualmente(fn -> CpdDoc.texto() == "hi" end)
+    assert CpdDoc.estado().disco == :ok
+    assert CpdDoc.estado().en_espera == []
+    assert elem(StringIO.contents(salida), 1) =~ "disco recuperado"
+
+    stop_supervised!(CpdDoc.Replica)
+    start_supervised!(CpdDoc.Replica)
     assert CpdDoc.texto() == "hi"
+  end
+
+  test "con el buffer lleno rechaza lo que espera, cuenta, y lo que destraba sí entra" do
+    Application.put_env(:cpd_doc, :replica, max_espera: 2)
+    on_exit(fn -> Application.delete_env(:cpd_doc, :replica) end)
+    start_supervised!(CpdDoc.Replica)
+
+    for seq <- [3, 4, 5] do
+      GenServer.cast(Crdt.Replica, {:remote, op(seq, "#{seq}")})
+    end
+
+    assert length(CpdDoc.estado().en_espera) == 2
+    assert CpdDoc.estado().rechazadas == 1
+
+    GenServer.cast(Crdt.Replica, {:remote, op(1, "1")})
+    GenServer.cast(Crdt.Replica, {:remote, op(2, "2")})
+    assert CpdDoc.texto() == "1234"
+    assert CpdDoc.estado().en_espera == []
+  end
+
+  test "la época de la Pi se olvida si el log no prueba que sea segura", %{
+    tmp_dir: dir,
+    archivo: archivo
+  } do
+    epoca = Path.join(dir, "epoca")
+    pi = :"pi-abc123@10.0.0.2"
+    Application.put_env(:cpd_doc, :epoca, epoca)
+    on_exit(fn -> Application.delete_env(:cpd_doc, :epoca) end)
+
+    # Log and witness both missing: a new epoch costs nothing.
+    File.write!(epoca, "abc123")
+    start_supervised!(CpdDoc.Replica)
+    refute File.exists?(epoca)
+    stop_supervised!(CpdDoc.Replica)
+
+    # The witness says the epoch numbered up to 5, the log has none of it.
+    File.write!(epoca, "abc123")
+    :ok = CpdDoc.Testigo.escribir(CpdDoc.Testigo.ruta(archivo), %{pi => 5})
+    start_supervised!(CpdDoc.Replica)
+    refute File.exists?(epoca)
+    assert pi in CpdDoc.estado().retirados
+    stop_supervised!(CpdDoc.Replica)
+
+    # Log and witness agree: the epoch stays.
+    File.rm!(archivo)
+    {:ok, fd} = Historial.abrir(archivo)
+
+    :ok =
+      Historial.agregar(fd, [%{op: :ins, from: pi, vc: %{pi => 1}, pos: [{1, 1, pi}], ch: "a"}])
+
+    :ok = CpdDoc.Testigo.escribir(CpdDoc.Testigo.ruta(archivo), %{pi => 1})
+    File.write!(epoca, "abc123")
+    start_supervised!(CpdDoc.Replica)
+    assert File.exists?(epoca)
+    assert CpdDoc.estado().retirados == []
   end
 
   test "al reiniciar reconstruye texto y reloj desde el log" do

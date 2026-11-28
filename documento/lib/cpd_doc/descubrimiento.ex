@@ -51,11 +51,19 @@ defmodule CpdDoc.Descubrimiento do
     end
   end
 
+  def info() do
+    GenServer.call(__MODULE__, :info)
+  end
+
   def init(:ok) do
     :net_kernel.monitor_nodes(true)
     send(self(), :anunciar)
     Process.send_after(self(), :barrer, 1_000)
     {:ok, %{socket: nil, ip: nil, fallidos: %{}, barriendo: nil, nombres: MapSet.new()}}
+  end
+
+  def handle_call(:info, _de, estado) do
+    {:reply, {modo(estado), MapSet.to_list(estado.nombres)}, estado}
   end
 
   def handle_call(_otra, _de, estado) do
@@ -128,6 +136,17 @@ defmodule CpdDoc.Descubrimiento do
 
       true ->
         estado
+    end
+  end
+
+  defp modo(%{socket: nil}) do
+    "apagado (sin IPv4 en el nombre del nodo)"
+  end
+
+  defp modo(estado) do
+    case :inet.sockname(estado.socket) do
+      {:ok, {_ip, @puerto}} -> "escuchando en #{@puerto}"
+      _ -> "solo anuncia"
     end
   end
 

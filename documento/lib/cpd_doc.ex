@@ -22,6 +22,18 @@ defmodule CpdDoc do
     llamar(:estado)
   end
 
+  def editar(%{del: ids, ancla: ancla, ins: texto}) do
+    llamar({:local, {:editar, %{del: ids, ancla: ancla, ins: texto}}})
+  end
+
+  def editar(_edicion) do
+    {:error, :argumentos_invalidos}
+  end
+
+  def editar_web(base, %{del: ids, ancla: ancla, ins: texto}) do
+    llamar({:local, {:editar_web, base, %{del: ids, ancla: ancla, ins: texto}}})
+  end
+
   def salir() do
     llamar(:salir)
   end

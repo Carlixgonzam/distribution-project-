@@ -61,7 +61,7 @@ defmodule CpdDoc.Historial do
 
   defp verificar(suma, binario) do
     if :erlang.crc32(binario) == suma do
-      Mensaje.leer(:erlang.binary_to_term(binario))
+      Mensaje.leer_guardada(:erlang.binary_to_term(binario))
     else
       :error
     end

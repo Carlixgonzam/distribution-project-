@@ -23,4 +23,9 @@ config :nerves_runtime,
 config :cpd_doc,
   datos: System.get_env("CPD_DOC_DATOS", "datos"),
   barrido: System.get_env("CPD_DOC_BARRIDO") == "on",
+  web:
+    (case Integer.parse(System.get_env("CPD_DOC_WEB", "")) do
+       {puerto, ""} -> puerto
+       _ -> nil
+     end),
   arrancar: Mix.env() != :test

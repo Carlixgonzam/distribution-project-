@@ -38,6 +38,14 @@ defmodule CpdDoc.Causal do
     end
   end
 
+  def encolar(espera, op) do
+    guardar(espera, op)
+  end
+
+  def vaciar(vc, espera) do
+    vaciar(vc, espera, [])
+  end
+
   def faltan(vc, %{from: i, vc: m}) do
     Enum.reduce(m, %{}, fn {k, n}, faltan ->
       necesita = necesita(i, k, n)

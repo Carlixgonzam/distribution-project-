@@ -263,4 +263,103 @@ defmodule CpdDoc.TreedocTest do
       assert length(Enum.uniq(textos)) == 1
     end
   end
+
+  test "[] es la raíz para menor?, no −∞; insertar al inicio queda antes de un PosID externo con bit 0" do
+    t = [{0, 1, :team}]
+    a = [{1, 1, :a}]
+    d = doc([{t, "T"}, {a, "a"}])
+
+    assert Treedoc.texto(d) == "Ta"
+    refute Treedoc.menor?([], t)
+    assert Treedoc.menor?([], a)
+
+    {d1, [{x, "x"}]} = escribir(d, 0, "x", 1, :b)
+    assert Treedoc.texto(d1) == "xTa"
+    assert Treedoc.menor?(x, t)
+
+    {d2, [{y, "y"}]} = escribir(d, 1, "y", 1, :b)
+    assert Treedoc.texto(d2) == "Tya"
+    assert Treedoc.menor?(t, y) and Treedoc.menor?(y, a)
+
+    sin_t = Treedoc.aplicar(d, %{op: :del, pos: t})
+    {d3, [{z, "z"}]} = escribir(sin_t, 0, "z", 1, :b)
+    assert Treedoc.texto(d3) == "za"
+    assert Treedoc.menor?(z, t)
+
+    {d4, _} = escribir(d, 0, "12345", 1, :b)
+    assert Treedoc.texto(d4) == "12345Ta"
+  end
+
+  test "insertar tras un PosID: también tras una lápida, y un ancla desconocida es un error" do
+    {d, [{h, _}, {o, _}, _, _]} = escribir(Treedoc.nuevo(), 0, "hola", 0, :a)
+    d = Treedoc.aplicar(d, %{op: :del, pos: o})
+
+    {:ok, nuevos} = Treedoc.preparar_insercion_tras(d, o, ["X"], 4, :b)
+    assert Treedoc.texto(insertar_todos(d, nuevos)) == "hXla"
+    {:ok, nuevos} = Treedoc.preparar_insercion_tras(d, [], ["Y"], 4, :b)
+    assert Treedoc.texto(insertar_todos(d, nuevos)) == "Yhla"
+    {:ok, nuevos} = Treedoc.preparar_insercion_tras(d, h, ["Z"], 4, :b)
+    assert Treedoc.texto(insertar_todos(d, nuevos)) == "hZla"
+
+    assert Treedoc.preparar_insercion_tras(d, [{1, 99, :nadie}], ["x"], 4, :b) ==
+             {:error, :ancla_desconocida}
+
+    assert Treedoc.preparar_borrado_ids(d, [h, o, h]) == {:ok, [h]}
+    assert Treedoc.preparar_borrado_ids(d, [[{1, 99, :nadie}]]) == {:error, :id_desconocido}
+  end
+
+  test "sin intercalado: dos tramos empezados a la vez, cada uno editado solo por dentro (300 ejecuciones)" do
+    {base, _} = escribir(Treedoc.nuevo(), 0, "Hello!", 0, :base)
+
+    for _ <- 1..300 do
+      {ops_a, tramo_a} = tramo(base, :alice)
+      {ops_c, tramo_c} = tramo(base, :charlie)
+
+      unido =
+        Treedoc.texto(Enum.reduce(ops_a ++ ops_c, base, fn op, d -> Treedoc.aplicar(d, op) end))
+
+      assert unido in ["Hello" <> tramo_a <> tramo_c <> "!", "Hello" <> tramo_c <> tramo_a <> "!"]
+    end
+  end
+
+  # Random inserts and deletes, only inside the author's own run, which starts
+  # right after "Hello": forwards, backwards, in the middle, deleting.
+  defp tramo(base, nodo) do
+    {_d, ops, cadena, _seq} =
+      Enum.reduce(1..Enum.random(1..12), {base, [], "", 0}, fn _, {d, ops, cadena, seq} ->
+        n = String.length(cadena)
+
+        if n > 0 and :rand.uniform(4) == 1 do
+          k = Enum.random(0..(n - 1))
+          {:ok, [p]} = Treedoc.preparar_borrado(d, 5 + k, 1)
+          op = %{op: :del, pos: p}
+
+          {Treedoc.aplicar(d, op), ops ++ [op],
+           String.slice(cadena, 0, k) <> String.slice(cadena, k + 1, n), seq}
+        else
+          k = Enum.random(0..n)
+          letra = Enum.random(["x", "y", "z"])
+          {d, [{p, _}]} = escribir(d, 5 + k, letra, seq, nodo)
+          op = %{op: :ins, pos: p, ch: letra}
+
+          {d, ops ++ [op], String.slice(cadena, 0, k) <> letra <> String.slice(cadena, k, n),
+           seq + 1}
+        end
+      end)
+
+    {ops, cadena}
+  end
+
+  test "aplicar conmuta aunque no haya entrega causal: borrar antes de insertar da el mismo estado (300 ejecuciones)" do
+    for _ <- 1..300 do
+      {_replicas, ops} = simular()
+
+      estados =
+        for _ <- 1..4 do
+          Enum.reduce(Enum.shuffle(ops), Treedoc.nuevo(), fn op, d -> Treedoc.aplicar(d, op) end)
+        end
+
+      assert length(Enum.uniq(estados)) == 1
+    end
+  end
 end
