@@ -1,7 +1,5 @@
 defmodule CpdDoc.TraficoTest do
-  # Not part of `mix test`: `mix test --only medicion` (about 3 minutes).
-  # Six nodes with the default configuration, a history that grew, then a
-  # stable phase with no edits. Prints what was sent.
+  # mix test --only medicion
   use ExUnit.Case, async: false
 
   import CpdDoc.Nodos, only: [llamar: 3, llamar: 4, eventualmente: 1]
@@ -26,7 +24,6 @@ defmodule CpdDoc.TraficoTest do
       llamar(pid, Node, :connect, [otro])
     end
 
-    # The history grows: each node writes in 10 pastes of 50 chars.
     for pid <- pids, _ <- 1..div(@por_nodo, 50) do
       :ok = llamar(pid, CpdDoc, :insertar, [0, String.duplicate("a", 50)])
     end
@@ -37,7 +34,6 @@ defmodule CpdDoc.TraficoTest do
              Enum.all?(pids, fn p -> llamar(p, CpdDoc, :estado).historial == total end)
            end)
 
-    # Let the histories of the nodeups and any request finish.
     Process.sleep(5_000)
     {app0, red0} = medir(pids)
     Process.sleep(@fase_estable_ms)
@@ -48,8 +44,6 @@ defmodule CpdDoc.TraficoTest do
     segundos = div(@fase_estable_ms, 1000)
     pedidos = Enum.sum(Enum.map(pids, fn p -> llamar(p, CpdDoc, :estado).pedidos end))
 
-    # One full resync round, for comparison: every node broadcasts its whole
-    # history once (what a periodic replay of every history costs per round).
     {app2, red2} = medir(pids)
 
     for p <- pids do

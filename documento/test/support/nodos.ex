@@ -107,8 +107,6 @@ defmodule CpdDoc.Nodos do
     File.chmod!(archivo(), 0o644)
   end
 
-  # A local insert that reached the log just before the disk failed: it is on
-  # disk with the next seq, but the replica never applied or sent it.
   def linea_escrita_antes_del_fallo(caracter) do
     e = :sys.get_state(Crdt.Replica)
     seq = Map.get(e.vc, e.yo, 0) + 1
@@ -131,8 +129,6 @@ defmodule CpdDoc.Nodos do
     seq
   end
 
-  # As if what was dropped offline had been lost in the network: back online
-  # without the history exchange of unirse.
   def volver_sin_avisar() do
     File.rm(archivo() <> ".fuera")
     :sys.replace_state(Crdt.Replica, fn e -> %{e | fuera: false} end)
@@ -144,8 +140,6 @@ defmodule CpdDoc.Nodos do
     :ok
   end
 
-  # Bytes and packets this node has sent over all its distribution links,
-  # ticks and Erlang framing included.
   def trafico_red() do
     Enum.reduce(:erlang.system_info(:dist_ctrl), {0, 0}, fn
       {_nodo, puerto}, {bytes, paquetes} when is_port(puerto) ->

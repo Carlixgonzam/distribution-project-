@@ -77,7 +77,6 @@ defmodule CpdDoc.MensajeTest do
     largo = %{@ins | vc: %{"crdt1@127.0.0.1": 20_000}, pos: camino}
 
     assert byte_size(acentos) == 81
-    # Angie (f249d58) caps a grapheme at 4096 bytes; the contract has no cap.
     grande = "e" <> String.duplicate("\u0301", 2050)
     assert byte_size(grande) == 4101
     assert {:ok, _} = Mensaje.leer(%{@ins | ch: grande})
@@ -91,8 +90,6 @@ defmodule CpdDoc.MensajeTest do
     enorme = String.duplicate("a", 50_000_000)
     assert Mensaje.leer(%{@ins | ch: enorme}) == :error
 
-    # The best of 5 runs, so a loaded machine doesn't fail it: walking 50 MB
-    # takes far more than 10 ms, the first grapheme far less.
     mejor =
       Enum.min(
         for _ <- 1..5, do: elem(:timer.tc(fn -> Mensaje.leer(%{@ins | ch: enorme}) end), 0)

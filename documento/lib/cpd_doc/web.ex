@@ -2,19 +2,9 @@ defmodule CpdDoc.Web do
   @moduledoc """
   Tiny local web editor for a `Crdt.Replica`.
 
-  Copied from Diego's `daherrerag/treedoc-nerves` (`lib/crdt/web.ex`, commit
-  018dd39); `web/index.html` is his page, byte for byte. Changes here, all
-  so it runs on this project's replica (`CpdDoc.Replica`):
-
-    * the module is `CpdDoc.Web`;
-    * the replica is asked through `CpdDoc.Web.Adaptador`, which turns his
-      calls (`:status`, `:text`, `:debug`, `:history`, `Crdt.edit/1`) into
-      ours (`:estado`, `:texto`, `:documento`, `:historial`,
-      `CpdDoc.editar/1`) and the replies into his shapes;
-    * `start/1` doesn't start a replica (the application already did) and
-      discovery is `CpdDoc.Descubrimiento`.
-
-  Routes, JSON and page are unchanged.
+  Diego's `Crdt.Web` (`daherrerag/treedoc-nerves`, 018dd39) on this
+  project's replica, through `CpdDoc.Web.Adaptador`. Changes: README.md,
+  "Web interface".
 
   The browser is a *thin client*: it holds no CRDT state.  `/state` gives it
   the visible chars as `{id, ch}` (the id is the PosID), and it sends edits as
@@ -76,7 +66,6 @@ defmodule CpdDoc.Web do
     end
   end
 
-  # CpdDoc.Application already started the replica (laptop and Pi).
   defp ensure_replica() do
     if Process.whereis(CpdDoc.Mensaje.nombre()) do
       :ok
@@ -193,8 +182,6 @@ defmodule CpdDoc.Web do
     end)
   end
 
-  # Every edit applied on the node, grouped, newest first (History tab).
-  # With `known=<ops>` and nothing new, only the count goes back.
   get "/api/history" do
     with_node(conn, fn conn, n ->
       case CpdDoc.Web.Adaptador.historia(n, @ask_timeout) do

@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Diego's page, as each node serves it, run in jsdom (its <script> unchanged)
-# against three nodes of this code with the web on 4401..4403 and a private
-# cookie. From documento/:
-#
-#   (cd scripts/navegador && npm install)   # once: jsdom
-#   scripts/navegador/correr.sh
+# Diego's page in jsdom against three nodes; from documento/, once
+# (cd scripts/navegador && npm install), then scripts/navegador/correr.sh
 set -euo pipefail
 DOC="$(cd "$(dirname "$0")/../.." && pwd)"
 NAV="$DOC/scripts/navegador"

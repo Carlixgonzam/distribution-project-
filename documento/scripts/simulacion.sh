@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
-# Six copies of THIS implementation (documento/, the code as it is in this
-# folder), each its own OS process with its own node name, log and web port,
-# driven by scripts/simulacion.exs from a hidden node.
-#
-#   scripts/simulacion.sh            # from documento/
-#   KEEP=1 scripts/simulacion.sh     # keep the work folder (logs) at the end
-#
-# A random private cookie: no class node can join, and these can't join one.
+# Six copies of this implementation; from documento/: scripts/simulacion.sh
+# (KEEP=1 keeps the logs). See README.md, "Simulation".
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/cpd-sim.XXXXXX")"

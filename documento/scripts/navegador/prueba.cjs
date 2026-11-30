@@ -1,7 +1,4 @@
-// Runs Diego's page (the HTML each node serves, its <script> unchanged) in
-// jsdom against three real nodes. fetch is the real one, wrapped only to
-// lose a reply on purpose or to freeze a window's GETs (a stale window).
-//   node prueba.cjs <jsdom-deps dir> <ctl cookie> <port1> <port2> <port3>
+// Called by correr.sh: node prueba.cjs <dir with node_modules> <cookie> <port1> <port2> <port3>
 const path = require('path');
 const { execFileSync } = require('child_process');
 const [deps, cookie, ...puertos] = process.argv.slice(2);
@@ -58,7 +55,6 @@ async function ventana(puerto, nombre) {
   return v;
 }
 
-// What a user does: the textarea changes and an input event fires.
 function escribir(v, nuevo) {
   v.ta.value = nuevo;
   v.ta.setSelectionRange(nuevo.length, nuevo.length);

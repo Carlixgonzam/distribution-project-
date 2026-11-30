@@ -124,7 +124,6 @@ defmodule CpdDoc.WebTest do
       assert Enum.all?(ediciones, fn e -> is_integer(e["at"]) end)
       assert {200, %{"total" => 6, "same" => true}} = pedir(:get, "/api/history?known=6")
 
-      # The times are in the log: they come back after a restart.
       horas = Enum.map(ediciones, fn e -> e["at"] end)
       stop_supervised!(CpdDoc.Replica)
       start_supervised!(CpdDoc.Replica)
@@ -227,7 +226,6 @@ defmodule CpdDoc.WebTest do
       assert llamar(c.pa, Adaptador, :preguntar, [:"nadie@127.0.0.1", :status, 500]) ==
                {:error, :unreachable}
 
-      # b's History seen from a: b's replacement and a's "hola", grouped.
       {:ok, 6, ediciones} = llamar(c.pa, Adaptador, :historia, [c.b, 2_000])
 
       assert Enum.map(ediciones, fn e -> {e.from, e.op, e.text} end) == [

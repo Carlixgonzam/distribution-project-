@@ -1,26 +1,4 @@
-# Driver of scripts/simulacion.sh. Runs on a hidden node: it isn't in the
-# nodes' Node.list(), so it receives no broadcast and changes no clock.
-#
-# Six processes of this implementation, sim1..sim6@127.0.0.1, web on
-# 4301..4306, data in <work>/simN. Two "windows" per node speak to the web
-# exactly as Diego's page does (GET /state, POST /edit with {del, after,
-# ins, seq}; on 409 the same edit again on the fresh state). Phases:
-#
-#   1 concurrent edits (inserts, deletes, replacements) from 12 windows, some
-#     POSTs sent twice as if the reply had been lost
-#   2 sim3 leaves (salir) while everyone edits, then comes back (unirse)
-#   3 sim4 and sim5 leave at once, edit, come back one after the other
-#   4 sim2 stops cleanly and sim6 is killed with kill -9 while everyone
-#     edits; both start again from their logs
-#   5 the disk of sim1 fails (log read-only and its fd closed) while the
-#     others edit, then comes back
-#   6 a reply lost across a crash: sim2 applies a marker, is killed, starts
-#     again, and the browser sends the same POST again
-#
-# Then: the six must have the same text, clock and set of op ids {from, seq},
-# each marker exactly once, nothing waiting, nobody blocked. Then the six are
-# stopped and started again, and the same must hold, equal to before.
-
+# Driver of scripts/simulacion.sh (phases and checks: README.md, "Simulation").
 [root, work, _cookie] = System.argv()
 {:ok, _} = Application.ensure_all_started(:inets)
 :rand.seed(:exsss, {System.os_time(), 2026, 4218})
@@ -33,7 +11,6 @@ defmodule Sim do
   def nodo(i), do: :"sim#{i}@127.0.0.1"
   def puerto(i), do: @puerto0 + i
 
-  # ---- processes -------------------------------------------------------
 
   def arrancar(root, work, i) do
     datos = Path.join(work, "sim#{i}")
@@ -78,7 +55,6 @@ defmodule Sim do
     _, e -> {:error, e}
   end
 
-  # ---- HTTP, as Diego's page ------------------------------------------
 
   def get(i, ruta) do
     case :httpc.request(
@@ -102,9 +78,6 @@ defmodule Sim do
     end
   end
 
-  # One edit from a window: built on the state the window last read, as
-  # editFor/2 of the page does. `perder` sends it twice, ignoring the first
-  # reply (the reply that was lost).
   def editar(i, perder?) do
     with {:ok, st} <- get(i, "/state") do
       cuerpo = edicion(st)
@@ -122,9 +95,6 @@ defmodule Sim do
     end
   end
 
-  # 409: another window of this node edited first. The page keeps what the
-  # user typed and sends it again on the fresh state: same chars, same
-  # anchor, same ids to delete, the new seq.
   defp resultado(_i, {200, _}, _cuerpo, :reintento, _), do: :reintento_ok
   defp resultado(_i, {200, _}, _cuerpo, :normal, 0), do: :ok
   defp resultado(_i, {200, _}, _cuerpo, :normal, _), do: :ok_tras_409
@@ -169,8 +139,6 @@ defmodule Sim do
   defp ancla(atomos, i), do: Enum.at(atomos, i - 1)["id"]
   defp texto(), do: Enum.random(["a", "bc", "ñ", "xyz", " ", "\n", "👍🏽", "é"])
 
-  # Two windows per node, `k` edits each, all at once. A tenth of the POSTs
-  # lose their reply.
   def ventanas(nodos, k) do
     tareas =
       for i <- nodos, _ventana <- 1..2 do
@@ -185,7 +153,6 @@ defmodule Sim do
     Enum.flat_map(tareas, fn t -> Task.await(t, 300_000) end)
   end
 
-  # ---- checks ------------------------------------------------------------
 
   def foto(i) do
     e = rpc(i, CpdDoc, :estado, [])
@@ -275,8 +242,6 @@ IO.puts("   " <> cuenta.(r4))
 paso.("5 falla el disco de sim1 mientras los demás editan, y vuelve")
 log1 = Path.join([work, "sim1", "sim1.log"])
 File.chmod!(log1, 0o444)
-# Evaluated on sim1, so the fun exists there (a fun of this script lives in
-# a module only this node has).
 {_, _} =
   Sim.rpc(1, Code, :eval_string, [
     "Process.whereis(Crdt.Replica) |> :sys.replace_state(fn e -> :file.close(e.fd) && e end)"

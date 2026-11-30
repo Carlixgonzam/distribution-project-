@@ -1,12 +1,4 @@
 defmodule CpdDoc.Testigo do
-  # Durable witness of the highest seq each of our names reserved.
-  #
-  # It lives next to the log (`<log>.testigo`) and is written with fsync
-  # before the log, for every local batch. If the log later has fewer ops of
-  # a name than the witness says, the log lost ops that may already be on
-  # other nodes, and that name must never number again. A name can also be
-  # marked `:retirado` for good.
-
   def ruta(archivo) do
     archivo <> ".testigo"
   end

@@ -322,8 +322,6 @@ defmodule CpdDoc.TreedocTest do
     end
   end
 
-  # Random inserts and deletes, only inside the author's own run, which starts
-  # right after "Hello": forwards, backwards, in the middle, deleting.
   defp tramo(base, nodo) do
     {_d, ops, cadena, _seq} =
       Enum.reduce(1..Enum.random(1..12), {base, [], "", 0}, fn _, {d, ops, cadena, seq} ->

@@ -122,12 +122,10 @@ defmodule CpdDoc.ReplicaTest do
     assert [{:x, 2, _}] = CpdDoc.estado().en_espera
     assert {:fallando, 1, 50, _} = CpdDoc.estado().disco
 
-    # Backoff doubles up to the cap while the disk keeps failing.
     assert eventualmente(fn ->
              match?({:fallando, n, 400, _} when n >= 4, CpdDoc.estado().disco)
            end)
 
-    # The disk comes back. Nobody sends anything again, no nodeup, no hello.
     File.chmod!(archivo, 0o644)
     assert eventualmente(fn -> CpdDoc.texto() == "hi" end)
     assert CpdDoc.estado().disco == :ok
@@ -166,13 +164,11 @@ defmodule CpdDoc.ReplicaTest do
     Application.put_env(:cpd_doc, :epoca, epoca)
     on_exit(fn -> Application.delete_env(:cpd_doc, :epoca) end)
 
-    # Log and witness both missing: a new epoch costs nothing.
     File.write!(epoca, "abc123")
     start_supervised!(CpdDoc.Replica)
     refute File.exists?(epoca)
     stop_supervised!(CpdDoc.Replica)
 
-    # The witness says the epoch numbered up to 5, the log has none of it.
     File.write!(epoca, "abc123")
     :ok = CpdDoc.Testigo.escribir(CpdDoc.Testigo.ruta(archivo), %{pi => 5})
     start_supervised!(CpdDoc.Replica)
@@ -180,7 +176,6 @@ defmodule CpdDoc.ReplicaTest do
     assert pi in CpdDoc.estado().retirados
     stop_supervised!(CpdDoc.Replica)
 
-    # Log and witness agree: the epoch stays.
     File.rm!(archivo)
     {:ok, fd} = Historial.abrir(archivo)
 

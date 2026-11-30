@@ -1,11 +1,4 @@
 defmodule CpdDoc.Web.Adaptador do
-  # What Diego's web (CpdDoc.Web) asks a replica, answered by ours.
-  #
-  # Ours is asked first; a node of Diego's implementation doesn't know our
-  # calls, so then his own call is passed through unchanged. That way the
-  # Nodes view shows his nodes too. Only reads go to other nodes: edits are
-  # always on this node.
-
   alias CpdDoc.Mensaje
   alias CpdDoc.Treedoc
 
@@ -45,8 +38,6 @@ defmodule CpdDoc.Web.Adaptador do
     {:error, :desconocida}
   end
 
-  # The History tab: every applied op of `nodo`, grouped into edits, newest
-  # first. Ours only (another implementation has no `:registro`).
   def historia(nodo, espera) do
     with registro when is_list(registro) <- llamar(nodo, :registro, espera),
          %{atomos: _} = doc <- llamar(nodo, :documento, espera) do
@@ -57,9 +48,6 @@ defmodule CpdDoc.Web.Adaptador do
     end
   end
 
-  # Consecutive ops of the same author, of the same kind, with consecutive
-  # seq and written within 1.5 s of each other, are one edit: a word typed
-  # or deleted shows as one row, not one per char.
   def ediciones(registro, doc) do
     registro
     |> Enum.reduce([], fn {op, hora}, grupos -> agrupar(grupos, op, hora) end)
@@ -89,8 +77,6 @@ defmodule CpdDoc.Web.Adaptador do
   defp cerca?(a, b) when is_integer(a) and is_integer(b), do: b - a <= 1_500
   defp cerca?(_a, _b), do: false
 
-  # The text in document order. A delete shows the char it deleted: the
-  # tombstone keeps it.
   defp cerrar(g, doc) do
     ordenadas = Enum.sort(g.ops, fn a, b -> Treedoc.menor?(a.pos, b.pos) end)
 

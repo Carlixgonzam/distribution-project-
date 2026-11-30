@@ -48,10 +48,6 @@ defmodule CpdDoc.Replica do
     {:reply, {:error, :disco_recuperando}, estado}
   end
 
-  # Web edit with the author's own seq it was computed on (Sebastián's check).
-  # Remote authors don't move it, so they never make an edit stale. A retry
-  # of an edit already applied (lost HTTP reply) is recognised from our own
-  # ops after that seq, which are in the log, so it holds across restarts.
   def handle_call({:local, {:editar_web, base, edicion}}, de, estado) when is_integer(base) do
     yo = nombre_actual() || estado.yo
     actual = Map.get(estado.vc, yo, 0)
@@ -125,8 +121,6 @@ defmodule CpdDoc.Replica do
     {:reply, Enum.reverse(estado.historial), estado}
   end
 
-  # Every applied op, in applied order, with the time (ms since 1970) this
-  # node wrote it to its log, or nil if the log line is older than that.
   def handle_call(:registro, _de, estado) do
     registro =
       for op <- Enum.reverse(estado.historial) do
@@ -657,8 +651,6 @@ defmodule CpdDoc.Replica do
     anotar(%{estado | doc: doc, recibidas: estado.recibidas + length(ops)}, ops, hora)
   end
 
-  # `hora` is the time written with these ops in the log, so the History
-  # tab shows the same before and after a restart.
   defp anotar(estado, ops, hora) do
     anotar_registro(estado, Enum.map(ops, fn op -> {op, hora} end))
   end
@@ -725,7 +717,6 @@ defmodule CpdDoc.Replica do
     end
   end
 
-  # Lines that reached the log before the disk failed, with their times.
   defp incorporar(registro, estado) do
     horas = Map.new(registro, fn {op, hora} -> {id(op), hora} end)
     nuevas = sin_repetidas_desde(estado.vc, Enum.map(registro, fn {op, _hora} -> op end))
@@ -755,10 +746,6 @@ defmodule CpdDoc.Replica do
     end
   end
 
-  # What is missing, per author: the highest seq that the buffer waits for or
-  # that a neighbour's clock (its `{:reloj, …}` summary) has applied, when it
-  # is above ours. The neighbour's clock covers the case nothing else notices:
-  # an op lost while connected, with no later op waiting on it.
   defp objetivo(estado) do
     metas =
       Enum.reduce(estado.espera, estado.conocido, fn op, metas ->
@@ -772,8 +759,6 @@ defmodule CpdDoc.Replica do
     for {k, n} <- metas, n > Map.get(vc, k, 0), into: %{}, do: {k, n}
   end
 
-  # Ask for histories when something seen missing 5 s ago is still missing.
-  # Deficits that close by themselves (an op that was on its way) ask nothing.
   defp revisar_espera(estado) do
     t = ahora()
     metas = objetivo(estado)
@@ -818,11 +803,6 @@ defmodule CpdDoc.Replica do
     estado
   end
 
-  # Each request makes every neighbour broadcast its whole history, so they
-  # are spaced: at most one per pedir_cada, which doubles (up to
-  # pedir_max_ms) while none of what the last request was for has arrived.
-  # An author whose ops we reject (another group breaking the contract)
-  # stays missing for ever and ends up asked for every 5 min.
   defp pedir_historiales(estado, metas) do
     t = ahora()
 
@@ -851,9 +831,6 @@ defmodule CpdDoc.Replica do
     }
   end
 
-  # A history requested by `:nodeup` or `hello` goes out as one broadcast, at
-  # most once per ventana_historial_ms: many requests in a row (a node that
-  # starts, six that connect at once, repeated `hello`) are answered by one.
   defp pedir_envio(%{fuera: true} = estado) do
     estado
   end
@@ -895,7 +872,6 @@ defmodule CpdDoc.Replica do
     contar_envio(mensaje, length(vecinos))
   end
 
-  # Messages and bytes (external term size) this replica sent, to measure.
   defp contar_envio(mensaje, copias) do
     {m, b} = Process.get(:enviados, {0, 0})
     Process.put(:enviados, {m + copias, b + copias * :erlang.external_size(mensaje)})

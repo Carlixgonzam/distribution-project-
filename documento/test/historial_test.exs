@@ -16,7 +16,6 @@ defmodule CpdDoc.HistorialTest do
     {:ok, fd} = Historial.abrir(archivo)
     :ok = Historial.agregar(fd, [op(1), op(2)])
 
-    # A line as the previous version wrote it: the op alone.
     binario = :erlang.term_to_binary(op(3))
     vieja = Base.encode64(<<:erlang.crc32(binario)::32, binario::binary>>)
     :ok = :file.write(fd, [vieja, ?\n])

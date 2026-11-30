@@ -16,8 +16,6 @@ defmodule CpdDoc.Historial do
     end
   end
 
-  # Like cargar/1, each op with the time (ms since 1970) this node wrote it,
-  # or nil for a line written before lines carried it.
   def cargar_registro(archivo) do
     case File.read(archivo) do
       {:ok, datos} -> leer_lineas(String.split(datos, "\n", trim: true), 1, [])
@@ -46,7 +44,6 @@ defmodule CpdDoc.Historial do
     end
   end
 
-  # `prefijo` is a list of ops or of {op, time}; the times are kept.
   def apartar(archivo, prefijo) do
     registro =
       Enum.map(prefijo, fn
@@ -76,7 +73,6 @@ defmodule CpdDoc.Historial do
     end
   end
 
-  # A line is {:h, time, op}; older lines are the op alone.
   defp codificar(op, nil) do
     linea(op)
   end

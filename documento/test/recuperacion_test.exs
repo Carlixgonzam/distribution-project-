@@ -77,7 +77,6 @@ defmodule CpdDoc.RecuperacionTest do
       assert {:error, {:disco, _}} = llamar(c.pb, CpdDoc, :insertar, [2, "c"])
       assert llamar(c.pb, CpdDoc, :insertar, [2, "c"]) == {:error, :disco_recuperando}
 
-      # A line that did reach the log (written, sync not confirmed) as seq 3.
       assert llamar(c.pb, CpdDoc.Nodos, :linea_escrita_antes_del_fallo, ["X"]) == 3
       llamar(c.pb, CpdDoc.Nodos, :arreglar_disco, [])
 
@@ -98,7 +97,6 @@ defmodule CpdDoc.RecuperacionTest do
       ops = llamar(c.pa, CpdDoc, :historial)
       :ok = llamar(c.pb, CpdDoc.Nodos, :volver_sin_avisar, [])
 
-      # A:1 is lost for good on this path, the others arrive out of order.
       for i <- [5, 2, 4, 1] do
         inyectar(c.pb, Enum.at(ops, i))
       end
@@ -221,8 +219,6 @@ defmodule CpdDoc.RecuperacionTest do
       assert e.reloj[angie] == 2
       assert [{^angie, 4, %{^angie => 3}}] = e.en_espera
 
-      # pedir_tras_ms 300 and a 2400 ms cap: without backoff, about 13
-      # requests in 4 s; with it, 300 + 600 + 1200 + 2400 ms.
       Process.sleep(4_000)
       assert estado(c.pa).pedidos in 3..5
     end
@@ -313,20 +309,16 @@ defmodule CpdDoc.RecuperacionTest do
     test "perdida estando conectado, sin nada en espera y con su autor ya desconectado: el resumen de reloj de otro nodo la trae",
          c do
       malla(c)
-      # Let the histories of the nodeups (2 s window) go out first, so they
-      # can't bring the lost op.
       Process.sleep(2_500)
       :ok = llamar(c.pb, CpdDoc, :salir)
       :ok = llamar(c.pa, CpdDoc, :insertar, [0, "x"])
       assert eventualmente(fn -> texto(c.pc) == "x" end)
 
-      # b lost a:1 while connected; nothing later waits on it, and a leaves.
       :ok = llamar(c.pb, CpdDoc.Nodos, :volver_sin_avisar, [])
       :peer.stop(c.pa)
       assert texto(c.pb) == ""
       assert estado(c.pb).en_espera == []
 
-      # No nodeup, no manual hello, no new edit.
       assert eventualmente(fn -> texto(c.pb) == "x" end)
       assert estado(c.pb).pedidos >= 1
     end
@@ -377,7 +369,6 @@ defmodule CpdDoc.RecuperacionTest do
       malla(c)
       :ok = llamar(c.pa, CpdDoc, :insertar, [0, String.duplicate("x", 20)])
       assert eventualmente(fn -> iguales?(c.todos, String.duplicate("x", 20)) end)
-      # Past the 2 s window of the histories sent on the nodeups of malla/1.
       Process.sleep(2_500)
       antes_b = estado(c.pb).duplicadas
       antes_c = estado(c.pc).duplicadas
@@ -386,13 +377,9 @@ defmodule CpdDoc.RecuperacionTest do
         :ok = llamar(c.pb, GenServer, :cast, [{Crdt.Replica, c.a}, {:hello, c.b}])
       end
 
-      # The 100 arrive before the send fires: one broadcast answers them all
-      # (20 ops, to b and to c).
       assert eventualmente(fn -> estado(c.pb).duplicadas - antes_b == 20 end)
       assert eventualmente(fn -> estado(c.pc).duplicadas - antes_c == 20 end)
 
-      # A hello right after that broadcast, inside its 2 s window, is not
-      # dropped: it is answered when the window ends.
       :ok = llamar(c.pb, GenServer, :cast, [{Crdt.Replica, c.a}, {:hello, c.b}])
       Process.sleep(500)
       assert estado(c.pb).duplicadas - antes_b == 20

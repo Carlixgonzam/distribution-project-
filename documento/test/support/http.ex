@@ -1,5 +1,4 @@
 defmodule CpdDoc.WebTest.Http do
-  # A POST /edit through the real router, run inside a test node.
   def post(cuerpo) do
     Application.load(:plug)
 

@@ -129,8 +129,8 @@ let busy = false;     // one request in flight at a time
 let composing = false;
 let fails = 0;        // consecutive failed rounds, for the backoff
 let timer = null;
-let seq = 0;          // this node's own seq the confirmed state had (stale-edit check)
-let inflight = null;  // a POST whose reply was lost: resent as is, never recomputed
+let seq = 0;
+let inflight = null;
 
 const schedule = ms => { clearTimeout(timer); timer = setTimeout(sync, ms); };
 
@@ -189,8 +189,6 @@ async function sync() {
     $('dot').classList.add('on');
     showStatus(st);
     if (r.status === 409 && Array.isArray(st.chars)) {
-      // Not applied: another window of this node edited first. Keep what the
-      // user typed since `base` and replay it on the current text.
       const old = base;
       atoms = st.chars; base = join(atoms); seq = st.seq ?? seq;
       setText(rebase(old, ta.value, base));
@@ -339,8 +337,6 @@ function renderRaw(raw, ops) {
     ops.ops.length ? opsTable(ops) : el('p', 'none yet', 'muted'));
 }
 
-// History: every edit applied on the node, grouped, newest first. Fetched
-// again only when the node applied new ops (`known`).
 let histKnown = null, histSel = null;
 const clock24 = t => t == null ? '—' : new Date(t).toLocaleTimeString();
 const editText = s => {
