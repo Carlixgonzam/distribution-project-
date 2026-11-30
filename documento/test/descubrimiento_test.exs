@@ -57,7 +57,15 @@ defmodule CpdDoc.DescubrimientoTest do
   end
 
   test "paquetes UDP basura no lo tumban y solo se conectan nombres válidos" do
-    estado = %{socket: nil, ip: nil, fallidos: %{}, barriendo: nil, nombres: MapSet.new()}
+    estado = %{
+      activo: true,
+      barrido: false,
+      socket: nil,
+      ip: nil,
+      fallidos: %{},
+      barriendo: nil,
+      nombres: MapSet.new()
+    }
 
     final =
       Enum.reduce(1..5_000, estado, fn _, e ->
@@ -72,7 +80,15 @@ defmodule CpdDoc.DescubrimientoTest do
   end
 
   test "una inundación de nombres distintos guarda como mucho 256" do
-    estado = %{socket: nil, ip: nil, fallidos: %{}, barriendo: nil, nombres: MapSet.new()}
+    estado = %{
+      activo: true,
+      barrido: false,
+      socket: nil,
+      ip: nil,
+      fallidos: %{},
+      barriendo: nil,
+      nombres: MapSet.new()
+    }
 
     final =
       Enum.reduce(1..1_000, estado, fn n, e ->
@@ -94,6 +110,40 @@ defmodule CpdDoc.DescubrimientoTest do
 
     assert GenServer.call(CpdDoc.Descubrimiento, :basura) == {:error, :desconocida}
     assert Process.whereis(CpdDoc.Descubrimiento) == pid
+  end
+
+  test "se apaga y se enciende desde la consola; el barrido empieza apagado" do
+    start_supervised!(CpdDoc.Descubrimiento)
+
+    assert %{activo: true, barrido: false} = CpdDoc.descubrimiento()
+    assert CpdDoc.descubrimiento(:apagar) == :ok
+    assert %{activo: false, modo: "apagado" <> _} = CpdDoc.descubrimiento()
+
+    send(
+      CpdDoc.Descubrimiento,
+      {:udp, nil, {10, 0, 0, 1}, 45_892, "crdt-treedoc-1 otro@10.0.0.1"}
+    )
+
+    assert CpdDoc.descubrimiento().oidos == []
+
+    assert CpdDoc.descubrimiento(:encender) == :ok
+
+    send(
+      CpdDoc.Descubrimiento,
+      {:udp, nil, {10, 0, 0, 1}, 45_892, "crdt-treedoc-1 otro@10.0.0.1"}
+    )
+
+    assert CpdDoc.descubrimiento().oidos == ["otro@10.0.0.1"]
+
+    assert CpdDoc.barrido(:encender) == :ok
+    assert CpdDoc.descubrimiento().barrido
+    assert CpdDoc.barrido(:apagar) == :ok
+    refute CpdDoc.descubrimiento().barrido
+    assert CpdDoc.descubrimiento(:otra) == {:error, :usa_encender_o_apagar}
+  end
+
+  test "sin el proceso de descubrimiento, los comandos responden un error" do
+    assert CpdDoc.descubrimiento(:apagar) == {:error, :sin_descubrimiento}
   end
 
   defp basura() do

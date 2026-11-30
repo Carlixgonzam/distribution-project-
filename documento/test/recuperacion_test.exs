@@ -352,6 +352,27 @@ defmodule CpdDoc.RecuperacionTest do
   end
 
   describe "6. llamadas y hello" do
+    test "el descubrimiento de un nodo no se apaga desde otro", c do
+      unir(c.pa, c.b)
+
+      {:ok, _} =
+        llamar(c.pa, GenServer, :start, [
+          CpdDoc.Descubrimiento,
+          :ok,
+          [name: CpdDoc.Descubrimiento]
+        ])
+
+      descubrimiento = {CpdDoc.Descubrimiento, c.a}
+
+      assert llamar(c.pb, GenServer, :call, [descubrimiento, {:activar, false}]) ==
+               {:error, :solo_local}
+
+      assert llamar(c.pb, GenServer, :call, [descubrimiento, {:barrido, true}]) ==
+               {:error, :solo_local}
+
+      assert %{activo: true, barrido: false} = llamar(c.pa, CpdDoc, :descubrimiento)
+    end
+
     test "editar o salir solo desde el propio nodo; leer sí desde otro", c do
       malla(c)
       replica = {Crdt.Replica, c.a}

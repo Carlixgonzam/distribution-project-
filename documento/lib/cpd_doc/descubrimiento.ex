@@ -59,7 +59,50 @@ defmodule CpdDoc.Descubrimiento do
     :net_kernel.monitor_nodes(true)
     send(self(), :anunciar)
     Process.send_after(self(), :barrer, 1_000)
-    {:ok, %{socket: nil, ip: nil, fallidos: %{}, barriendo: nil, nombres: MapSet.new()}}
+
+    {:ok,
+     %{
+       activo: true,
+       barrido: Application.get_env(:cpd_doc, :barrido, false),
+       socket: nil,
+       ip: nil,
+       fallidos: %{},
+       barriendo: nil,
+       nombres: MapSet.new()
+     }}
+  end
+
+  def handle_call({peticion, _}, {pid, _}, estado)
+      when peticion in [:activar, :barrido] and is_pid(pid) and node(pid) != node() do
+    {:reply, {:error, :solo_local}, estado}
+  end
+
+  def handle_call({:activar, true}, _de, estado) do
+    send(self(), :anunciar_ya)
+    {:reply, :ok, %{estado | activo: true}}
+  end
+
+  def handle_call({:activar, false}, _de, estado) do
+    {:reply, :ok, %{cerrar_socket(estado) | activo: false}}
+  end
+
+  def handle_call({:barrido, encendido}, _de, estado) when is_boolean(encendido) do
+    if encendido do
+      send(self(), :barrer_ya)
+    end
+
+    {:reply, :ok, %{estado | barrido: encendido}}
+  end
+
+  def handle_call(:estado, _de, estado) do
+    resumen = %{
+      activo: estado.activo,
+      barrido: estado.barrido,
+      modo: modo(estado),
+      oidos: MapSet.to_list(estado.nombres)
+    }
+
+    {:reply, resumen, estado}
   end
 
   def handle_call(:info, _de, estado) do
@@ -76,12 +119,14 @@ defmodule CpdDoc.Descubrimiento do
 
   def handle_info(:anunciar, estado) do
     Process.send_after(self(), :anunciar, @anunciar_cada)
-    estado = abrir_socket(estado, ip_propia())
+    {:noreply, anunciar(estado)}
+  end
 
-    if estado.socket != nil do
-      :gen_udp.send(estado.socket, @grupo, @puerto, paquete(node()))
-    end
+  def handle_info(:anunciar_ya, estado) do
+    {:noreply, anunciar(estado)}
+  end
 
+  def handle_info({:udp, _socket, _ip, _puerto, _datos}, %{activo: false} = estado) do
     {:noreply, estado}
   end
 
@@ -98,13 +143,11 @@ defmodule CpdDoc.Descubrimiento do
 
   def handle_info(:barrer, estado) do
     Process.send_after(self(), :barrer, @barrer_cada)
-    ip = ip_propia()
+    {:noreply, empezar_barrido(estado)}
+  end
 
-    if ip != nil and estado.barriendo == nil and Application.get_env(:cpd_doc, :barrido, true) do
-      {:noreply, %{estado | barriendo: Task.async(fn -> barrer(ip) end)}}
-    else
-      {:noreply, estado}
-    end
+  def handle_info(:barrer_ya, estado) do
+    {:noreply, empezar_barrido(estado)}
   end
 
   def handle_info({ref, _resultado}, %{barriendo: %Task{ref: ref}} = estado) do
@@ -126,6 +169,38 @@ defmodule CpdDoc.Descubrimiento do
     {:noreply, estado}
   end
 
+  defp anunciar(%{activo: false} = estado) do
+    estado
+  end
+
+  defp anunciar(estado) do
+    estado = abrir_socket(estado, ip_propia())
+
+    if estado.socket != nil do
+      :gen_udp.send(estado.socket, @grupo, @puerto, paquete(node()))
+    end
+
+    estado
+  end
+
+  defp empezar_barrido(estado) do
+    ip = ip_propia()
+
+    if estado.activo and estado.barrido and ip != nil and estado.barriendo == nil do
+      %{estado | barriendo: Task.async(fn -> barrer(ip) end)}
+    else
+      estado
+    end
+  end
+
+  defp cerrar_socket(estado) do
+    if estado.socket != nil do
+      :gen_udp.close(estado.socket)
+    end
+
+    %{estado | socket: nil, ip: nil}
+  end
+
   defp anunciado(nombre, estado) do
     cond do
       MapSet.member?(estado.nombres, nombre) ->
@@ -139,15 +214,22 @@ defmodule CpdDoc.Descubrimiento do
     end
   end
 
+  defp modo(%{activo: false}) do
+    "apagado (CpdDoc.descubrimiento(:encender))"
+  end
+
   defp modo(%{socket: nil}) do
-    "apagado (sin IPv4 en el nombre del nodo)"
+    "sin IPv4 en el nombre del nodo"
   end
 
   defp modo(estado) do
-    case :inet.sockname(estado.socket) do
-      {:ok, {_ip, @puerto}} -> "escuchando en #{@puerto}"
-      _ -> "solo anuncia"
-    end
+    multicast =
+      case :inet.sockname(estado.socket) do
+        {:ok, {_ip, @puerto}} -> "escuchando en #{@puerto}"
+        _ -> "solo anuncia"
+      end
+
+    if estado.barrido, do: multicast <> ", barrido de la /24", else: multicast
   end
 
   defp intentar(nodo, estado) do

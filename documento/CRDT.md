@@ -189,7 +189,7 @@ The cookie lets any connected node run any code here (`:rpc`), so there is no se
 
 ## 9. Network
 
-- **Discovery** (`CpdDoc.Descubrimiento`): the contract's multicast announcement every 2 s, and on the Pi a sweep of its /24 every 10 s that asks each address's epmd which nodes it runs. Connecting to one node is enough: Erlang connects the rest.
+- **Discovery** (`CpdDoc.Descubrimiento`): the contract's multicast announcement every 2 s, and, only if turned on (`CpdDoc.barrido(:encender)`), a sweep of the /24 every 10 s that asks each address's epmd which nodes it runs. Both can be turned off and on from the console (`CpdDoc.descubrimiento/1`, `CpdDoc.barrido/1`). Connecting to one node is enough: Erlang connects the rest.
 - **`prevent_overlapping_partitions false`.** With the OTP default, when one link drops, `global` also cuts the node's other links. We saw it with 3 nodes. We use no global names.
 
 | value | what it is | source |
@@ -197,7 +197,7 @@ The cookie lets any connected node run any code here (`:rpc`), so there is no se
 | `@grupo {233, 252, 1, 32}`, `@puerto 45_892`, `@etiqueta "crdt-treedoc-1 "`, every 2 s from the start | the announcement | contract (`fepecas/treedoc`, `INTEGRATION.md` L2) |
 | `@barrer_cada 10_000`, first sweep after 1 s | sweep of the /24 | our choice |
 | `@reintentar 30_000`, `@max_nombres 256`, `@nombre` regex | retry, atom cap, valid names | taken from `andresmosqueraw/treedoc-op-nerves` |
-| sweep off on laptops (`CPD_DOC_BARRIDO`) | | our choice |
+| sweep off by default on every node (`CpdDoc.barrido/1`, `CPD_DOC_BARRIDO=on` on a laptop) | | our choice: with several Pis it loaded the router's Wi‑Fi |
 
 ## 10. Why op-based
 

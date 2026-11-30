@@ -74,6 +74,6 @@ Deleted chars stay as tombstones.
 
 ## Discovery
 
-Every 2 s, one UDP packet `crdt-treedoc-1 <node name>` to `233.252.1.32:45892`, TTL 1. On hearing one of another node not yet connected, `Node.connect/1`. Our Pis also ask epmd on every address of their /24 which nodes it runs, every 10 s. Connecting to any one node is enough: Erlang connects you to the rest.
+Every 2 s, one UDP packet `crdt-treedoc-1 <node name>` to `233.252.1.32:45892`, TTL 1. On hearing one of another node not yet connected, `Node.connect/1`. Our nodes can also ask epmd on every address of their /24 which nodes it runs, every 10 s, but only after `CpdDoc.barrido(:encender)`: it is off by default, because 254 connection attempts every 10 s per node load the router. Connecting to any one node is enough: Erlang connects you to the rest.
 
 Our implementation, tests and why it converges: [documento/](documento/).

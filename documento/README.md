@@ -72,7 +72,17 @@ MIX_TARGET=host iex --name <name>@<your ip> --cookie cpd2026 \
 
 - Nodes on the same network find each other by multicast within a few seconds. If not, `CpdDoc.conectar("<node>")`.
 - The log is `datos/<name>.log`, next to `datos/<name>.log.testigo`. Never delete them and keep editing under the same name: pick another name instead.
-- `CPD_DOC_BARRIDO=on` also asks every address of the /24 for nodes. It is off on laptops so they don't sweep networks that aren't ours.
+- Discovery from the console of any node (laptop or Pi; it goes back to the defaults when the node restarts):
+
+  ```elixir
+  CpdDoc.descubrimiento()            # on or off, sweep on or off, names heard
+  CpdDoc.descubrimiento(:apagar)     # no announcing, listening or connecting; links already up stay
+  CpdDoc.descubrimiento(:encender)
+  CpdDoc.barrido(:encender)          # also ask every address of the /24, every 10 s
+  CpdDoc.barrido(:apagar)
+  ```
+
+- The sweep is off by default everywhere: it tries a connection to each of the 254 addresses every 10 s, which loads the router's Wi‑Fi. Turn it on only if multicast doesn't get through. `CPD_DOC_BARRIDO=on` turns it on from the start on a laptop.
 
 ## Identity: what happens if the log is lost
 
@@ -197,4 +207,4 @@ mix firmware
 mix burn
 ```
 
-`HOTSPOT_SSID` and `HOTSPOT_PSK` are the name and password of the router's Wi‑Fi; the same image works on every Pi (see "One image for every Pi"). The Pi joins it and starts as `<hostname>-<epoch>@<ip>`. It announces itself by multicast every 2 s and asks every address of its /24 for nodes every 10 s. The log and the epoch live in `/data/cpd_doc`. `ssh nerves-XXXX.local` (its own hostname) opens IEx. SSH only accepts the public keys in `~/.ssh` of whoever built the firmware.
+`HOTSPOT_SSID` and `HOTSPOT_PSK` are the name and password of the router's Wi‑Fi; the same image works on every Pi (see "One image for every Pi"). The Pi joins it and starts as `<hostname>-<epoch>@<ip>`. It announces itself by multicast every 2 s (the /24 sweep is off unless `CpdDoc.barrido(:encender)`). The log and the epoch live in `/data/cpd_doc`. `ssh nerves-XXXX.local` (its own hostname) opens IEx. SSH only accepts the public keys in `~/.ssh` of whoever built the firmware.
