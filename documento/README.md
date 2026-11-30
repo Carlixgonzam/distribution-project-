@@ -162,17 +162,26 @@ scripts/navegador/correr.sh             # about 1 minute; exit 0 if everything h
 
 jsdom runs the code but draws nothing: layout and look are not checked.
 
-## Each group, on its Raspberry Pi
+## One image for every Pi
 
-Every Pi runs the same code: the same commit of this folder for all the groups.
+Every Pi runs the same code, and they can all run **the same firmware image**. Once it boots there is nothing to set up: the Pi joins the router's Wi‑Fi, finds the others by broadcast and serves the page.
 
-1. The router of PROTOCOL.md (WPA2, no client isolation, multicast allowed).
-2. Build with **your own** SSH key in `~/.ssh`: only the keys of whoever builds the firmware can `ssh` into the Pi.
-3. `export MIX_TARGET=rpi4 HOTSPOT_SSID="<router>" HOTSPOT_PSK="<password>"`, then `mix deps.get`, `mix firmware`, `mix burn`.
-4. After booting, the Pi joins the router, names itself `<hostname>-<epoch>@<ip>`, finds the others by itself (multicast every 2 s, a sweep of the /24 every 10 s) and serves Diego's page on `http://<ip of the Pi>:4000`.
-5. Check in the page's **Nodes** tab that every Pi shows `in sync` and `same ✓`.
+The firmware is how the code gets onto the Pi: with Nerves it is the whole SD card (a small Linux, Erlang and this app), so it is built and burned once, and again only when the code changes. The Wi‑Fi name and password go inside the image, because the Pi has no screen or keyboard to type them.
 
-Nothing to configure per group: the name and the identity witness are handled by the Pi. Don't copy `/data` from one Pi to another.
+1. A router as PROTOCOL.md asks (WPA2, no client isolation, multicast allowed).
+2. One person builds the image, once, with the router's credentials:
+
+   ```sh
+   export MIX_TARGET=rpi4 HOTSPOT_SSID="<router>" HOTSPOT_PSK="<password>"
+   mix deps.get
+   mix firmware
+   ```
+
+3. The same image goes on every SD card: `mix burn` once per card, or `fwup _build/rpi4_dev/nerves/images/cpd_doc.fw` on any computer with `fwup`.
+4. Each Pi still gets its own identity: its hostname comes from the board's serial number, and on first boot it draws a random epoch that it keeps on its own card. So it is `<hostname>-<epoch>@<ip>`, different on every Pi. Don't copy one Pi's card onto another, or two would share it.
+5. In a browser, `http://<ip of the Pi>:4000`, tab **Nodes**: every Pi `in sync` and `same ✓`.
+
+SSH is only needed to get into a Pi (to run `CpdDoc.salir()` in the demo, or look at its console); the page doesn't need it. It accepts only the public keys that were in `~/.ssh` of whoever built the image. If several people need it, put their public keys in that `~/.ssh` before `mix firmware`.
 
 ## Raspberry Pi 4
 
@@ -183,4 +192,4 @@ mix firmware
 mix burn
 ```
 
-`HOTSPOT_SSID` and `HOTSPOT_PSK` are the name and password of the router's Wi‑Fi. The Pi joins it and starts as `<hostname>-<epoch>@<ip>`. It announces itself by multicast every 2 s and asks every address of its /24 for nodes every 10 s. The log and the epoch live in `/data/cpd_doc`. `ssh nerves-XXXX.local` (its own hostname) opens IEx. SSH only accepts the public keys in `~/.ssh` of whoever built the firmware.
+`HOTSPOT_SSID` and `HOTSPOT_PSK` are the name and password of the router's Wi‑Fi; the same image works on every Pi (see "One image for every Pi"). The Pi joins it and starts as `<hostname>-<epoch>@<ip>`. It announces itself by multicast every 2 s and asks every address of its /24 for nodes every 10 s. The log and the epoch live in `/data/cpd_doc`. `ssh nerves-XXXX.local` (its own hostname) opens IEx. SSH only accepts the public keys in `~/.ssh` of whoever built the firmware.
