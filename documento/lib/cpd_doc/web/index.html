@@ -45,6 +45,7 @@
   <button data-tab="state">State</button>
   <button data-tab="nodes">Nodes</button>
   <button data-tab="raw">Raw</button>
+  <button data-tab="history">History</button>
   <select id="sel" title="which node to look at (peers are read-only)"></select>
 </nav>
 <main>
@@ -55,6 +56,7 @@
   <section id="p-state" hidden></section>
   <section id="p-nodes" hidden></section>
   <section id="p-raw" hidden></section>
+  <section id="p-history" hidden></section>
 </main>
 <script>
 const ta = document.getElementById('ta');
@@ -337,6 +339,29 @@ function renderRaw(raw, ops) {
     ops.ops.length ? opsTable(ops) : el('p', 'none yet', 'muted'));
 }
 
+// History: every edit applied on the node, grouped, newest first. Fetched
+// again only when the node applied new ops (`known`).
+let histKnown = null, histSel = null;
+const clock24 = t => t == null ? '—' : new Date(t).toLocaleTimeString();
+const editText = s => {
+  const cs = [...s].map(showCh);
+  return cs.length > 80 ? cs.slice(0, 80).join('') + '…' : cs.join('');
+};
+function renderHistory(h) {
+  const out = $('p-history');
+  if (h.error) { histKnown = null; return out.replaceChildren(el('p', h.error, 'bad')); }
+  if (h.same) return;
+  histKnown = h.total; histSel = sel;
+  out.replaceChildren(
+    el('h3', `Edits applied on ${h.node}, newest first: ${h.edits.length} edits, ${h.total} ops`),
+    h.edits.length
+      ? table(['time', 'author', 'edit', 'text', 'ops'], h.edits.map(e => ({
+          cells: [clock24(e.at), shortNode(e.from), e.op === 'ins' ? 'inserted' : 'deleted',
+                  { t: editText(e.text), title: e.text }, e.count > 1 ? `#${e.seq[0]}–${e.seq[1]}` : `#${e.seq[0]}`]
+        })))
+      : el('p', 'none yet', 'muted'));
+}
+
 let tab = 'doc', sel = '', refreshing = false, again = false, tick = 0;
 const q = () => (sel ? `?node=${encodeURIComponent(sel)}` : '');
 const api = async path => (await fetch(path)).json();
@@ -368,6 +393,9 @@ async function refresh() {
     } else if (tab === 'raw') {
       const [raw, ops] = await Promise.all([api('/api/raw' + q()), api('/api/ops' + q())]);
       renderRaw(raw, ops);
+    } else if (tab === 'history') {
+      const known = histSel === sel && histKnown !== null ? `${q() ? '&' : '?'}known=${histKnown}` : '';
+      renderHistory(await api('/api/history' + q() + known));
     }
   } catch (e) { /* offline: the header dot shows it */ }
   finally {
@@ -378,7 +406,7 @@ async function refresh() {
 
 function showTab(t) {
   tab = t;
-  for (const name of ['doc', 'state', 'nodes', 'raw']) $('p-' + name).hidden = name !== t;
+  for (const name of ['doc', 'state', 'nodes', 'raw', 'history']) $('p-' + name).hidden = name !== t;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   ta.hidden = sel !== '';          // a peer's text is read-only
   $('peer-doc').hidden = sel === '';

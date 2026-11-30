@@ -83,6 +83,73 @@ defmodule CpdDoc.WebTest do
     end
   end
 
+  describe "History" do
+    setup %{tmp_dir: dir} do
+      Application.put_env(:cpd_doc, :historial, Path.join(dir, "h.log"))
+      on_exit(fn -> Application.delete_env(:cpd_doc, :historial) end)
+      start_supervised!(CpdDoc.Replica)
+      :ok
+    end
+
+    test "agrupa en ediciones: palabra escrita, borrado, otro autor; la más nueva primero" do
+      x = :"x@127.0.0.1"
+      y = :"y@127.0.0.1"
+      ins = fn de, seq, pos, ch -> %{op: :ins, from: de, vc: %{de => seq}, pos: pos, ch: ch} end
+      del = fn de, seq, pos -> %{op: :del, from: de, vc: %{de => seq}, pos: pos} end
+      h = [{1, 1, x}]
+      o = [{1, 1, x}, {1, 2, x}]
+      l = [{1, 1, x}, {1, 2, x}, {1, 3, x}]
+
+      for op <- [
+            ins.(x, 1, h, "h"),
+            ins.(x, 2, o, "o"),
+            ins.(x, 3, l, "l"),
+            del.(x, 4, o),
+            del.(x, 5, l),
+            ins.(y, 1, [{0, 1, y}], "Y")
+          ] do
+        GenServer.cast(Crdt.Replica, {:remote, op})
+      end
+
+      assert CpdDoc.texto() == "Yh"
+      assert {200, %{"total" => 6, "edits" => ediciones}} = pedir(:get, "/api/history")
+
+      assert Enum.map(ediciones, fn e -> {e["from"], e["op"], e["text"], e["seq"], e["count"]} end) ==
+               [
+                 {"y@127.0.0.1", "ins", "Y", [1, 1], 1},
+                 {"x@127.0.0.1", "del", "ol", [4, 5], 2},
+                 {"x@127.0.0.1", "ins", "hol", [1, 3], 3}
+               ]
+
+      assert Enum.all?(ediciones, fn e -> is_integer(e["at"]) end)
+      assert {200, %{"total" => 6, "same" => true}} = pedir(:get, "/api/history?known=6")
+
+      # The times are in the log: they come back after a restart.
+      horas = Enum.map(ediciones, fn e -> e["at"] end)
+      stop_supervised!(CpdDoc.Replica)
+      start_supervised!(CpdDoc.Replica)
+      {200, %{"edits" => otra_vez}} = pedir(:get, "/api/history")
+      assert Enum.map(otra_vez, fn e -> e["at"] end) == horas
+    end
+
+    test "ediciones separadas en el tiempo o interrumpidas por otro autor son filas distintas" do
+      x = :x
+      y = :y
+      ahora = 1_800_000_000_000
+      a = %{op: :ins, from: x, vc: %{x: 1}, pos: [{1, 1, x}], ch: "a"}
+      b = %{op: :ins, from: x, vc: %{x: 2}, pos: [{1, 1, x}, {1, 2, x}], ch: "b"}
+      c = %{op: :ins, from: x, vc: %{x: 3}, pos: [{1, 1, x}, {1, 2, x}, {1, 3, x}], ch: "c"}
+      z = %{op: :ins, from: y, vc: %{y: 1}, pos: [{0, 1, y}], ch: "z"}
+      doc = Enum.reduce([a, b, c, z], CpdDoc.Treedoc.nuevo(), &CpdDoc.Treedoc.aplicar(&2, &1))
+
+      textos = fn registro -> Enum.map(Adaptador.ediciones(registro, doc), & &1.text) end
+      assert textos.([{a, ahora}, {b, ahora + 100}, {c, ahora + 200}]) == ["abc"]
+      assert textos.([{a, ahora}, {b, ahora + 100}, {c, ahora + 5_000}]) == ["c", "ab"]
+      assert textos.([{a, ahora}, {z, ahora + 50}, {b, ahora + 100}]) == ["b", "z", "a"]
+      assert textos.([{a, nil}, {b, nil}]) == ["ab"]
+    end
+  end
+
   describe "con nodos reales" do
     setup %{tmp_dir: dir} do
       nodos =
@@ -159,6 +226,15 @@ defmodule CpdDoc.WebTest do
 
       assert llamar(c.pa, Adaptador, :preguntar, [:"nadie@127.0.0.1", :status, 500]) ==
                {:error, :unreachable}
+
+      # b's History seen from a: b's replacement and a's "hola", grouped.
+      {:ok, 6, ediciones} = llamar(c.pa, Adaptador, :historia, [c.b, 2_000])
+
+      assert Enum.map(ediciones, fn e -> {e.from, e.op, e.text} end) == [
+               {c.b, "ins", "u"},
+               {c.b, "del", "o"},
+               {c.a, "ins", "hola"}
+             ]
     end
   end
 end

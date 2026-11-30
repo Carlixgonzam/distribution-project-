@@ -193,6 +193,24 @@ defmodule CpdDoc.Web do
     end)
   end
 
+  # Every edit applied on the node, grouped, newest first (History tab).
+  # With `known=<ops>` and nothing new, only the count goes back.
+  get "/api/history" do
+    with_node(conn, fn conn, n ->
+      case CpdDoc.Web.Adaptador.historia(n, @ask_timeout) do
+        {:ok, total, ediciones} ->
+          if conn.query_params["known"] == Integer.to_string(total) do
+            send_json(conn, 200, %{node: n, total: total, same: true})
+          else
+            send_json(conn, 200, %{node: n, total: total, edits: ediciones})
+          end
+
+        other ->
+          unavailable(conn, other)
+      end
+    end)
+  end
+
   # This node plus every connected peer, from each one's own `:status` and `:text`.
   get "/api/peers" do
     case {ask(node(), :status), ask(node(), :text)} do

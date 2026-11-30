@@ -125,6 +125,17 @@ defmodule CpdDoc.Replica do
     {:reply, Enum.reverse(estado.historial), estado}
   end
 
+  # Every applied op, in applied order, with the time (ms since 1970) this
+  # node wrote it to its log, or nil if the log line is older than that.
+  def handle_call(:registro, _de, estado) do
+    registro =
+      for op <- Enum.reverse(estado.historial) do
+        {op, Map.get(estado.horas, id(op))}
+      end
+
+    {:reply, registro, estado}
+  end
+
   def handle_call(:documento, _de, estado) do
     {:reply, estado.doc, estado}
   end
@@ -217,9 +228,9 @@ defmodule CpdDoc.Replica do
 
   defp arrancar(archivo) do
     with {:ok, fd} <- Historial.abrir(archivo),
-         {:ok, ops, fd, bloqueado} <- cargar(archivo, fd) do
+         {:ok, registro, fd, bloqueado} <- cargar(archivo, fd) do
       :net_kernel.monitor_nodes(true)
-      ops = sin_repetidas(ops)
+      ops = sin_repetidas(Enum.map(registro, fn {op, _hora} -> op end))
       {testigo, retirados} = identidad(archivo, ops, reloj(ops))
       config = Map.merge(@config, Map.new(Application.get_env(:cpd_doc, :replica, [])))
 
@@ -229,6 +240,7 @@ defmodule CpdDoc.Replica do
         espera: [],
         historial: Enum.reverse(ops),
         n_historial: length(ops),
+        horas: Map.new(registro, fn {op, hora} -> {id(op), hora} end),
         fd: fd,
         archivo: archivo,
         yo: nombre_actual(),
@@ -270,8 +282,8 @@ defmodule CpdDoc.Replica do
   end
 
   defp cargar(archivo, fd) do
-    case Historial.cargar(archivo) do
-      {:ok, ops} -> {:ok, ops, fd, false}
+    case Historial.cargar_registro(archivo) do
+      {:ok, registro} -> {:ok, registro, fd, false}
       {:corrupto, prefijo, linea} -> recuperar(archivo, fd, prefijo, linea)
       {:error, razon} -> {:error, razon}
     end
@@ -546,14 +558,15 @@ defmodule CpdDoc.Replica do
 
     with :ok <- Testigo.escribir(Testigo.ruta(estado.archivo), testigo),
          estado = %{estado | testigo: testigo},
-         :ok <- Historial.agregar(estado.fd, ops) do
+         hora = System.os_time(:millisecond),
+         :ok <- Historial.agregar(estado.fd, ops, hora) do
       estado = aplicar(ops, estado)
 
       for op <- ops do
         difundir(estado, {:remote, op})
       end
 
-      {:reply, :ok, anotar(estado, ops)}
+      {:reply, :ok, anotar(estado, ops, hora)}
     else
       {:error, razon} -> {:reply, {:error, {:disco, razon}}, fallo_disco(estado, razon)}
     end
@@ -602,9 +615,11 @@ defmodule CpdDoc.Replica do
         {:noreply, encolar(op, estado)}
 
       {vc, espera, aplicadas, :aplicada} ->
-        case Historial.agregar(estado.fd, aplicadas) do
+        hora = System.os_time(:millisecond)
+
+        case Historial.agregar(estado.fd, aplicadas, hora) do
           :ok ->
-            {:noreply, aplicar_remotas(aplicadas, %{estado | vc: vc, espera: espera})}
+            {:noreply, aplicar_remotas(aplicadas, %{estado | vc: vc, espera: espera}, hora)}
 
           {:error, razon} ->
             {:noreply, fallo_disco(encolar(op, estado), razon)}
@@ -628,26 +643,39 @@ defmodule CpdDoc.Replica do
     end
   end
 
-  defp aplicar_remotas([], estado) do
+  defp aplicar_remotas([], estado, _hora) do
     estado
   end
 
-  defp aplicar_remotas(ops, estado) do
+  defp aplicar_remotas(ops, estado, hora) do
     doc = Enum.reduce(ops, estado.doc, fn op, doc -> Treedoc.aplicar(doc, op) end)
 
     for op <- ops do
       difundir(estado, {:remote, op})
     end
 
-    anotar(%{estado | doc: doc, recibidas: estado.recibidas + length(ops)}, ops)
+    anotar(%{estado | doc: doc, recibidas: estado.recibidas + length(ops)}, ops, hora)
   end
 
-  defp anotar(estado, ops) do
+  # `hora` is the time written with these ops in the log, so the History
+  # tab shows the same before and after a restart.
+  defp anotar(estado, ops, hora) do
+    anotar_registro(estado, Enum.map(ops, fn op -> {op, hora} end))
+  end
+
+  defp anotar_registro(estado, registro) do
+    ops = Enum.map(registro, fn {op, _hora} -> op end)
+
     %{
       estado
       | historial: Enum.reverse(ops, estado.historial),
-        n_historial: estado.n_historial + length(ops)
+        n_historial: estado.n_historial + length(ops),
+        horas: Enum.reduce(registro, estado.horas, fn {op, h}, m -> Map.put_new(m, id(op), h) end)
     }
+  end
+
+  defp id(op) do
+    {op.from, op.vc[op.from]}
   end
 
   defp fallo_disco(estado, razon) do
@@ -675,8 +703,8 @@ defmodule CpdDoc.Replica do
   end
 
   defp releer(estado) do
-    case Historial.cargar(estado.archivo) do
-      {:ok, ops} -> reanudar(incorporar(Enum.drop(ops, estado.n_historial), estado))
+    case Historial.cargar_registro(estado.archivo) do
+      {:ok, registro} -> reanudar(incorporar(Enum.drop(registro, estado.n_historial), estado))
       {:corrupto, _prefijo, _linea} -> {:stop, :historial_danado, estado}
       {:error, razon} -> {:noreply, fallo_disco(estado, razon)}
     end
@@ -685,25 +713,29 @@ defmodule CpdDoc.Replica do
   defp reanudar(estado) do
     {vc, espera, aplicadas} = Causal.vaciar(estado.vc, estado.espera)
 
-    with :ok <- Historial.agregar(estado.fd, aplicadas),
+    hora = System.os_time(:millisecond)
+
+    with :ok <- Historial.agregar(estado.fd, aplicadas, hora),
          :ok <- corregir_testigo(estado) do
       IO.puts("disco recuperado: #{length(aplicadas)} operaciones en espera aplicadas")
       estado = %{estado | vc: vc, espera: espera, disco: :ok}
-      {:noreply, aplicar_remotas(aplicadas, estado)}
+      {:noreply, aplicar_remotas(aplicadas, estado, hora)}
     else
       {:error, razon} -> {:noreply, fallo_disco(estado, razon)}
     end
   end
 
-  defp incorporar(ops, estado) do
-    nuevas = sin_repetidas_desde(estado.vc, ops)
+  # Lines that reached the log before the disk failed, with their times.
+  defp incorporar(registro, estado) do
+    horas = Map.new(registro, fn {op, hora} -> {id(op), hora} end)
+    nuevas = sin_repetidas_desde(estado.vc, Enum.map(registro, fn {op, _hora} -> op end))
     estado = aplicar(nuevas, estado)
 
     for op <- nuevas do
       difundir(estado, {:remote, op})
     end
 
-    anotar(estado, nuevas)
+    anotar_registro(estado, Enum.map(nuevas, fn op -> {op, horas[id(op)]} end))
   end
 
   defp corregir_testigo(%{yo: nil}) do

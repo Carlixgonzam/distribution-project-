@@ -9,6 +9,28 @@ defmodule CpdDoc.HistorialTest do
     %{op: :ins, from: :a, vc: %{a: seq}, pos: [{1, seq, :a}], ch: "x"}
   end
 
+  test "cada línea guarda la hora en que se escribió; las líneas viejas, sin hora, siguen cargando y apartar conserva las horas",
+       %{tmp_dir: dir} do
+    archivo = Path.join(dir, "h.log")
+    antes = System.os_time(:millisecond)
+    {:ok, fd} = Historial.abrir(archivo)
+    :ok = Historial.agregar(fd, [op(1), op(2)])
+
+    # A line as the previous version wrote it: the op alone.
+    binario = :erlang.term_to_binary(op(3))
+    vieja = Base.encode64(<<:erlang.crc32(binario)::32, binario::binary>>)
+    :ok = :file.write(fd, [vieja, ?\n])
+
+    assert {:ok, [{o1, h1}, {o2, h2}, {o3, nil}]} = Historial.cargar_registro(archivo)
+    assert {o1, o2, o3} == {op(1), op(2), op(3)}
+    assert h1 == h2 and h1 >= antes and h1 <= System.os_time(:millisecond)
+    assert Historial.cargar(archivo) == {:ok, [op(1), op(2), op(3)]}
+
+    {:ok, registro} = Historial.cargar_registro(archivo)
+    {:ok, _} = Historial.apartar(archivo, registro)
+    assert Historial.cargar_registro(archivo) == {:ok, registro}
+  end
+
   test "lo escrito se carga en el mismo orden", %{tmp_dir: dir} do
     archivo = Path.join([dir, "sub", "a.log"])
     {:ok, fd} = Historial.abrir(archivo)

@@ -115,6 +115,11 @@ Open one browser tab per node:
 
 The web listens on 127.0.0.1 only. To use the LAN IPv4 instead (and get discovery), put it in `--name`. On the Pi it starts by itself on every interface: `http://<ip of the Pi>:4000` (no login: anyone on the router's network can edit through it).
 
+Two things added to Diego's page, and nothing else of its look:
+
+- **History** tab: every edit applied on the node (or on the one picked in the selector), newest first. One row per edit, not per char: consecutive ops of one author, of the same kind, with consecutive numbers and within 1.5 s of each other. Each row has the time this node wrote it to its log (`—` for lines older than this version), the author, `inserted` or `deleted`, the text (a delete shows the deleted chars) and the op numbers. It stays after a restart, because the time is in the log. The time is local to each node; it doesn't travel in the operations, so the contract doesn't change.
+- To **empty the document**, select all the text (Ctrl+A) and delete it: the page sends one edit that deletes every char, and every node ends up empty. The chars stay as tombstones (Raw tab) and in History. A "new document" that forgets the history is not possible without a central server: a node that kept its log would send the old text again.
+
 Leaving and joining are not in Diego's page, which has no buttons for them: run `CpdDoc.salir()` and `CpdDoc.unirse()` in the node's terminal. The page shows the state: `left: not syncing with peers (Crdt.join() to resume)` in the header (the text is Diego's; here the command is `CpdDoc.unirse()`), and `left (not syncing)` in the Nodes tab. The smallest change that would put them in the page is two buttons that `POST /leave` and `POST /join`, with those two routes in `CpdDoc.Web`. It is not done: it changes his page.
 
 ### Test guide, from the browsers
@@ -153,7 +158,7 @@ It emulates the page's HTTP, not a browser. The page's own JavaScript is tested 
 
 ## The page's JavaScript, against real nodes
 
-`scripts/navegador/correr.sh` starts three nodes of this code (web on 4401 … 4403) and runs Diego's page, as each node serves it, in jsdom: its `<script>` runs unchanged, with the real `fetch`, only wrapped to lose a reply on purpose or to make a window stale. It checks: a lost reply after the server applied «A» (the page sends the same POST again and there is one «A»), a lost reply while the user keeps typing, two windows of the same node (the stale one gets 409 and nothing is lost or doubled), two nodes typing at once (no 409 from remote authors, nothing lost), the State, Nodes and Raw tabs, and leaving and joining shown in the header. It fails on any JavaScript error.
+`scripts/navegador/correr.sh` starts three nodes of this code (web on 4401 … 4403) and runs Diego's page, as each node serves it, in jsdom: its `<script>` runs unchanged, with the real `fetch`, only wrapped to lose a reply on purpose or to make a window stale. It checks the History tab and emptying the document too, and: a lost reply after the server applied «A» (the page sends the same POST again and there is one «A»), a lost reply while the user keeps typing, two windows of the same node (the stale one gets 409 and nothing is lost or doubled), two nodes typing at once (no 409 from remote authors, nothing lost), the State, Nodes and Raw tabs, and leaving and joining shown in the header. It fails on any JavaScript error.
 
 ```sh
 (cd scripts/navegador && npm install)   # once: jsdom (Node 18 or later)

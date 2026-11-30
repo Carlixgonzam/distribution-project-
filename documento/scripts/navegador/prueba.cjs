@@ -147,6 +147,42 @@ async function quieta(v, esperado) {
   rpc(nodo3, 'CpdDoc.unirse()');
   ok(await hasta(iguales_con(w1, w4, [p1, p2, p3])), 'tras unirse convergen, con «!» y «z»');
 
+  console.log('== 7 vaciar el documento desde la página: seleccionar todo y borrar');
+  const antes = (await texto(p1)).length;
+  w1.w.document.querySelector('nav button[data-tab="doc"]').click();
+  escribir(w1, '');
+  ok(await hasta(async () => (await Promise.all([p1, p2, p3].map(texto))).every(t => t === '')), 'los tres nodos quedan con el documento vacío');
+  ok(await hasta(() => w4.ta.value === ''), 'la ventana del otro nodo también queda vacía');
+  w1.w.document.querySelector('nav button[data-tab="raw"]').click();
+  ok(await hasta(() => w1.$('p-raw').textContent.includes(`${antes} tombstones`)), `Raw: los ${antes} caracteres quedan como lápidas`);
+  escribir(w1, 'de nuevo');
+  ok(await hasta(async () => (await Promise.all([p1, p2, p3].map(texto))).every(t => t === 'de nuevo')), 'se puede volver a escribir y llega a todos');
+
+  console.log('== 8 pestaña History: cada edición agrupada, la más nueva primero');
+  w1.w.document.querySelector('nav button[data-tab="history"]').click();
+  const filas = () => [...w1.$('p-history').querySelectorAll('tr')].slice(1).map(tr => [...tr.children].map(td => td.textContent));
+  ok(await hasta(() => filas().length > 0), `History muestra ediciones (${w1.$('p-history').querySelector('h3')?.textContent})`);
+  const [primera, segunda] = filas();
+  ok(primera && primera[1] === 'b1' && primera[2] === 'inserted' && primera[3] === 'de␠nuevo', `la más nueva: b1 inserted «de nuevo» (${JSON.stringify(primera)})`);
+  ok(segunda && segunda[2] === 'deleted' && [...segunda[3]].length === antes, `antes: el borrado de los ${antes} caracteres en una fila (${JSON.stringify(segunda && segunda.slice(0, 3))})`);
+  ok(/^\d{1,2}:\d{2}:\d{2}/.test(primera[0]), `con la hora (${primera[0]})`);
+  w1.w.document.querySelector('nav button[data-tab="doc"]').click();
+  escribir(w1, w1.ta.value + '!');
+  await quieta(w1, 'de nuevo!');
+  w1.w.document.querySelector('nav button[data-tab="history"]').click();
+  ok(await hasta(() => filas()[0] && filas()[0][3] === 'de␠nuevo!'), `seguir escribiendo en menos de 1,5 s se une a la misma fila (${JSON.stringify(filas()[0])})`);
+  await espera(1600);
+  w1.w.document.querySelector('nav button[data-tab="doc"]').click();
+  escribir(w1, w1.ta.value + '?');
+  await quieta(w1, 'de nuevo!?');
+  w1.w.document.querySelector('nav button[data-tab="history"]').click();
+  ok(await hasta(() => filas()[0] && filas()[0][3] === '?' && filas()[1][3] === 'de␠nuevo!'), 'más tarde, una edición nueva es otra fila arriba');
+  const sel = w1.$('sel');
+  const otro = [...sel.options].find(o => o.value.startsWith('b2'));
+  sel.value = otro.value;
+  sel.dispatchEvent(new w1.w.Event('change'));
+  ok(await hasta(() => (w1.$('p-history').querySelector('h3')?.textContent || '').includes('b2@')), 'con el selector muestra el History de otro nodo');
+
   console.log(`== errores de JavaScript en las páginas: ${errores.length}`);
   errores.slice(0, 5).forEach(e => console.log('   ' + e));
   for (const v of [w1, w2, w3, w4]) v.w.close();
