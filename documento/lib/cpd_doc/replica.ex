@@ -149,7 +149,6 @@ defmodule CpdDoc.Replica do
       ignoradas: estado.ignoradas,
       rechazadas: estado.rechazadas,
       pedidos: estado.pedidos,
-      enviados: Process.get(:enviados, {0, 0}),
       atrasado: atrasado?(estado),
       bloqueado: estado.bloqueado,
       retirados: MapSet.to_list(estado.retirados),
@@ -863,18 +862,10 @@ defmodule CpdDoc.Replica do
   end
 
   defp difundir(_estado, mensaje) do
-    vecinos = Node.list()
-
-    for n <- vecinos do
+    for n <- Node.list() do
       GenServer.cast({Mensaje.nombre(), n}, mensaje)
     end
 
-    contar_envio(mensaje, length(vecinos))
-  end
-
-  defp contar_envio(mensaje, copias) do
-    {m, b} = Process.get(:enviados, {0, 0})
-    Process.put(:enviados, {m + copias, b + copias * :erlang.external_size(mensaje)})
     :ok
   end
 

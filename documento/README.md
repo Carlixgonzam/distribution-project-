@@ -173,7 +173,7 @@ Every Pi runs the same code, and they can all run **the same firmware image**. O
 
 The firmware is how the code gets onto the Pi: with Nerves it is the whole SD card (a small Linux, Erlang and this app), so it is built and burned once, and again only when the code changes. The Wi‑Fi name and password go inside the image, because the Pi has no screen or keyboard to type them.
 
-1. A router as PROTOCOL.md asks (WPA2, no client isolation, multicast allowed).
+1. A router as PROTOCOL.md asks (WPA2, no client isolation, multicast allowed). The Pis connect **by Wi‑Fi**: a Pi plugged in only by cable gets an address but doesn't start its node (`CpdDoc.Red` names it after the Wi‑Fi address).
 2. One person builds the image, once, with the router's credentials:
 
    ```sh

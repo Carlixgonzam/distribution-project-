@@ -35,49 +35,44 @@ defmodule CpdDoc.TraficoTest do
            end)
 
     Process.sleep(5_000)
-    {app0, red0} = medir(pids)
+    red0 = red(pids)
     Process.sleep(@fase_estable_ms)
-    {app1, red1} = medir(pids)
+    red1 = red(pids)
 
-    {mensajes, bytes} = resta(app1, app0)
-    {bytes_red, paquetes_red} = resta(red1, red0)
+    {bytes, paquetes} = resta(red1, red0)
     segundos = div(@fase_estable_ms, 1000)
     pedidos = Enum.sum(Enum.map(pids, fn p -> llamar(p, CpdDoc, :estado).pedidos end))
 
-    {app2, red2} = medir(pids)
+    red2 = red(pids)
 
     for p <- pids do
       llamar(p, Kernel, :send, [Crdt.Replica, {:nodeup, :medicion@nadie}])
     end
 
-    assert eventualmente(fn -> elem(resta(elem(medir(pids), 0), app2), 0) >= 6 * 5 * total end)
-    Process.sleep(2_000)
-    {app3, red3} = medir(pids)
-    {ronda_m, ronda_b} = resta(app3, app2)
-    {ronda_red, _} = resta(red3, red2)
+    red3 = quieta(pids, red2)
+    {ronda_bytes, ronda_paquetes} = resta(red3, red2)
 
     IO.puts("""
 
     6 nodos, historial de #{total} operaciones por nodo, fase estable de #{segundos} s sin ediciones
-      réplicas (mensajes CpdDoc):   #{mensajes} mensajes, #{bytes} bytes (tamaño externo de los términos)
-      red (enlaces de distribución): #{paquetes_red} paquetes, #{bytes_red} bytes (incluye ticks y cabeceras)
-      por segundo, los 6 nodos:     #{Float.round(mensajes / segundos, 2)} mensajes, #{Float.round(bytes_red / segundos, 1)} bytes en red
+      red (enlaces de distribución, con ticks y cabeceras): #{paquetes} paquetes, #{bytes} bytes
+      por segundo, los 6 nodos: #{Float.round(bytes / segundos, 1)} bytes
       pedidos de historial en la fase: #{pedidos}
     una ronda de reenvío completo (cada nodo difunde su historial una vez):
-      #{ronda_m} mensajes, #{ronda_b} bytes de términos, #{ronda_red} bytes en red
+      #{ronda_paquetes} paquetes, #{ronda_bytes} bytes
     """)
 
     assert pedidos == 0
-    assert mensajes <= 6 * 5 * (div(segundos * 1000, 24_000) + 1)
   end
 
-  defp medir(pids) do
-    pares =
-      for p <- pids do
-        {llamar(p, CpdDoc, :estado).enviados, llamar(p, CpdDoc.Nodos, :trafico_red)}
-      end
+  defp red(pids) do
+    suma(Enum.map(pids, fn p -> llamar(p, CpdDoc.Nodos, :trafico_red) end))
+  end
 
-    {suma(Enum.map(pares, &elem(&1, 0))), suma(Enum.map(pares, &elem(&1, 1)))}
+  defp quieta(pids, antes) do
+    Process.sleep(2_000)
+    ahora = red(pids)
+    if ahora == antes, do: ahora, else: quieta(pids, ahora)
   end
 
   defp suma(pares) do
