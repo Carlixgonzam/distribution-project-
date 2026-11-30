@@ -31,8 +31,13 @@ A process registered as `Crdt.Replica` receives `GenServer.cast/2`:
 
 - `vc[from]` is the number of the operation on its node: 1, 2, 3… with no gaps and no reuse. `vc[k]` for any other `k` is how many operations of `k` the origin had applied.
 - `pos` is a path from the root. Bit 0 is left, 1 is right, and `{seq, node}` is the disambiguator. The last step carries the `{seq, from}` of the operation.
-- `ch` is exactly one grapheme.
+- `ch` is exactly one grapheme. The contract sets no size limit on it.
 - A malformed message is ignored. It never crashes our replica.
+
+### Where the implementations disagree (to coordinate, not changed here)
+
+- **The last step of an insert.** This contract, and rule 4 of `fepecas` `INTEGRATION.md` ("the last step carries your `{seq, from}`"), put it on the sender. Neither `fepecas` (`valid_op?`) nor `daherrerag/treedoc-nerves` (`Message.validate`) checks it on receipt; we do, and ignore such an insert. For senders that follow the contract nothing changes. For one that doesn't, the others apply its insert and we don't, and every later operation of that author waits here.
+- **Known block: Angie (f249d58).** Her node rejects a valid grapheme of 4101 bytes (her limit is 4096), and then waits for ever for every later operation of that author. After insert–delete–insert, her second insert has `vc[from] = 3` and last step `seq = 2`, which we reject (above). Until that is fixed on her side, **we don't claim compatibility with her implementation.**
 
 ## Order
 
@@ -53,10 +58,22 @@ Deleted chars stay as tombstones.
 - After every local edit, one `{:remote, op}` per char to every node in `Node.list()`. Nothing is sent before the operation is on disk (`fsync`).
 - An operation from `i` with clock `m` is a duplicate if `m[i] <= vc[i]`, is applied if `m[i] == vc[i] + 1` and `m[k] <= vc[k]` for every other `k`, and waits otherwise. After each one applied, the waiting ones are checked again.
 - Every operation applied from the network is forwarded once, unchanged, to every node.
-- The whole history, in applied order, is sent again on `:nodeup`, on `{:hello, node}`, and when the replica starts with nodes already connected. On start the replica also sends `{:hello, node()}`.
+- The whole history, in applied order, is broadcast again on `:nodeup`, on `{:hello, node}`, and when the replica starts with nodes already connected. On start the replica also sends `{:hello, node()}`. Ours coalesces: all the `:nodeup` and `hello` that arrive before the broadcast goes out are answered by it, and at most one goes out every 2 s; one that arrives inside those 2 s is answered when they end, not dropped.
+
+## Clock summary (an addition of ours, optional for other implementations)
+
+```elixir
+{:reloj, node, %{node => n}}   # GenServer.cast, broadcast to every node in Node.list()
+```
+
+- Every node broadcasts its own vector clock every 30 s (±20 % at random, so six nodes don't send at once). It is never forwarded, stored or answered.
+- Why: an operation lost while connected (the receiver was offline for a moment, its buffer was full, a message never arrived) with no later operation of that author leaves nothing waiting, so nothing else notices. If a summary shows an author ahead of us, and it is still ahead 5 s later, we broadcast `{:hello, node()}` and the histories bring it. A request that brings nothing doubles the wait for the next one, up to 5 min.
+- Compatible: it is one more cast to `Crdt.Replica`. The contract already says a malformed or unknown message is ignored, and the implementations we checked do (`fepecas` prints a notice and drops it; `daherrerag/treedoc-nerves` counts it as ignored). Nothing in an operation changes. A node that doesn't send summaries simply isn't used to detect what is missing; one that doesn't understand them loses nothing.
+- Validated like a clock in an operation: `node` an atom other than `nil`, `true`, `false`; at most 10 000 entries, atoms to integers >= 0. Anything else is ignored.
+- Cost, measured (`mix test --only medicion`): six nodes, 3000 operations each, 120 s with no edits: 220 packets and 12 445 bytes on the distribution links in total, ticks included (about 104 B/s for the six), no history request. For comparison, one round where every node broadcasts its whole history (what a periodic resend costs per period) was 90 005 packets and 162 MB.
 
 ## Discovery
 
-Every 2 s, one UDP packet `crdt-treedoc-1 <node name>` to `233.252.1.32:45892`, TTL 1. On hearing one of another node not yet connected, `Node.connect/1`. Our Pis also ask epmd on every address of their /24 which nodes it runs, every 10 s. Connecting to any one node is enough: Erlang connects you to the rest.
+Every 2 s, one UDP packet `crdt-treedoc-1 <node name>` to `233.252.1.32:45892`, TTL 1. On hearing one of another node not yet connected, `Node.connect/1`. Our nodes can also ask epmd on every address of their /24 which nodes it runs, every 10 s, but only after `CpdDoc.barrido(:encender)`: it is off by default, because 254 connection attempts every 10 s per node load the router. Connecting to any one node is enough: Erlang connects you to the rest.
 
 Our implementation, tests and why it converges: [documento/](documento/).

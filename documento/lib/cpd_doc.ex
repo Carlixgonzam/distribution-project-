@@ -22,6 +22,26 @@ defmodule CpdDoc do
     llamar(:estado)
   end
 
+  def editar(%{del: ids, ancla: ancla, ins: texto}) do
+    llamar({:local, {:editar, %{del: ids, ancla: ancla, ins: texto}}})
+  end
+
+  def editar(_edicion) do
+    {:error, :argumentos_invalidos}
+  end
+
+  def editar_web(base, %{del: ids, ancla: ancla, ins: texto}) do
+    llamar({:local, {:editar_web, base, %{del: ids, ancla: ancla, ins: texto}}})
+  end
+
+  def salir() do
+    llamar(:salir)
+  end
+
+  def unirse() do
+    llamar(:unirse)
+  end
+
   def historial() do
     llamar(:historial)
   end
@@ -46,6 +66,34 @@ defmodule CpdDoc do
     Vista.mirar(segundos)
   end
 
+  def descubrimiento() do
+    llamar_descubrimiento(:estado)
+  end
+
+  def descubrimiento(:encender) do
+    llamar_descubrimiento({:activar, true})
+  end
+
+  def descubrimiento(:apagar) do
+    llamar_descubrimiento({:activar, false})
+  end
+
+  def descubrimiento(_otro) do
+    {:error, :usa_encender_o_apagar}
+  end
+
+  def barrido(:encender) do
+    llamar_descubrimiento({:barrido, true})
+  end
+
+  def barrido(:apagar) do
+    llamar_descubrimiento({:barrido, false})
+  end
+
+  def barrido(_otro) do
+    {:error, :usa_encender_o_apagar}
+  end
+
   def conectar(nodo) when is_atom(nodo) do
     Node.connect(nodo)
   end
@@ -56,6 +104,12 @@ defmodule CpdDoc do
 
   def conectar(_nodo) do
     {:error, :nodo_invalido}
+  end
+
+  defp llamar_descubrimiento(mensaje) do
+    GenServer.call(CpdDoc.Descubrimiento, mensaje, 5_000)
+  catch
+    :exit, _ -> {:error, :sin_descubrimiento}
   end
 
   defp llamar(mensaje) do

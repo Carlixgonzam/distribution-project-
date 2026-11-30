@@ -36,6 +36,8 @@ defmodule CpdDoc.Vista do
       "espera    #{length(estado.en_espera)}    recibidas #{estado.recibidas}    duplicadas #{estado.duplicadas}    ignoradas #{estado.ignoradas}"
     ] ++
       bloqueado(estado.bloqueado) ++
+      fuera(Map.get(estado, :fuera, false), Map.get(estado, :descartadas, 0)) ++
+      disco(Map.get(estado, :disco, :ok)) ++
       ["", "texto     #{String.length(Treedoc.texto(doc))} caracteres"] ++
       texto(Treedoc.texto(doc)) ++
       [
@@ -97,11 +99,31 @@ defmodule CpdDoc.Vista do
 
   defp bloqueado(true) do
     [
-      "BLOQUEADO  el historial estaba dañado: reinicia el nodo con otro nombre para volver a editar"
+      "BLOQUEADO  esta identidad no puede seguir numerando (log dañado o perdido): reinicia con otro nombre"
     ]
   end
 
   defp bloqueado(_) do
+    []
+  end
+
+  defp disco({:fallando, intentos, ms, razon}) do
+    [
+      "DISCO  no se puede escribir (#{inspect(razon)}), intento #{intentos}, el próximo en #{ms} ms"
+    ]
+  end
+
+  defp disco(_) do
+    []
+  end
+
+  defp fuera(true, descartadas) do
+    [
+      "FUERA DE LÍNEA  no envía ni recibe (#{descartadas} descartadas); edita local y vuelve con CpdDoc.unirse()"
+    ]
+  end
+
+  defp fuera(_, _) do
     []
   end
 

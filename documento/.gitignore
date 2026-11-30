@@ -18,3 +18,7 @@ erl_crash.dump
 
 # Historial de operaciones de los nodos de laptop.
 /datos/
+
+# jsdom for scripts/navegador
+/scripts/navegador/node_modules/
+/scripts/navegador/package-lock.json

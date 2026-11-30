@@ -116,7 +116,9 @@ config :mdns_lite,
 
 config :cpd_doc,
   historial: "/data/cpd_doc/historial.log",
-  epoca: "/data/cpd_doc/epoca"
+  epoca: "/data/cpd_doc/epoca",
+  web: 4000,
+  web_ip: {0, 0, 0, 0}
 
 # Import target specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

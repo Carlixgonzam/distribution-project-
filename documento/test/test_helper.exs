@@ -1,2 +1,2 @@
 System.cmd("epmd", ["-daemon"])
-ExUnit.start()
+ExUnit.start(exclude: [:medicion])

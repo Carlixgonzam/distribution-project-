@@ -6,7 +6,18 @@ defmodule CpdDoc.Mensaje do
     @nombre
   end
 
-  def leer(%{op: :ins, from: from, vc: vc, pos: pos, ch: ch}) do
+  def leer(%{op: :ins, from: from, vc: vc, pos: pos} = op) do
+    case leer_guardada(op) do
+      {:ok, op} -> if propio_ultimo_paso?(from, vc, pos), do: {:ok, op}, else: :error
+      :error -> :error
+    end
+  end
+
+  def leer(op) do
+    leer_guardada(op)
+  end
+
+  def leer_guardada(%{op: :ins, from: from, vc: vc, pos: pos, ch: ch}) do
     if base?(from, vc, pos) and caracter?(ch) do
       {:ok, %{op: :ins, from: from, vc: vc, pos: pos, ch: ch}}
     else
@@ -14,7 +25,7 @@ defmodule CpdDoc.Mensaje do
     end
   end
 
-  def leer(%{op: :del, from: from, vc: vc, pos: pos}) do
+  def leer_guardada(%{op: :del, from: from, vc: vc, pos: pos}) do
     if base?(from, vc, pos) do
       {:ok, %{op: :del, from: from, vc: vc, pos: pos}}
     else
@@ -22,12 +33,33 @@ defmodule CpdDoc.Mensaje do
     end
   end
 
-  def leer(_) do
+  def leer_guardada(_) do
     :error
+  end
+
+  def leer_reloj({:reloj, nodo, vc}) do
+    if nodo?(nodo) and vc?(vc) do
+      {:ok, nodo, vc}
+    else
+      :error
+    end
+  end
+
+  def leer_reloj(_) do
+    :error
+  end
+
+  defp propio_ultimo_paso?(from, vc, pos) do
+    case List.last(pos) do
+      {_bit, seq, nodo} -> nodo == from and seq == Map.get(vc, from)
+      _ -> false
+    end
   end
 
   def caracter?(ch) when is_binary(ch) do
     String.first(ch) == ch and String.valid?(ch)
+  rescue
+    ArgumentError -> false
   end
 
   def caracter?(_) do
