@@ -1,0 +1,8 @@
+{
+  "name": "cpd-doc-prueba-navegador",
+  "private": true,
+  "description": "Runs Diego's page (served by each node) in jsdom against three real nodes",
+  "dependencies": {
+    "jsdom": "24.1.3"
+  }
+}

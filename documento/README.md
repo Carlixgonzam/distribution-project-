@@ -149,7 +149,30 @@ KEEP=1 scripts/simulacion.sh   # also keeps the work folder: logs and each node'
 
 Phases: concurrent edits (inserts, deletes, replacements) from 12 windows; a node leaves and comes back; two leave at once; one stops cleanly and another is killed with `kill -9` while the others edit, and both start again from their logs; the disk of one fails (log read-only, its file closed) while the others edit, and comes back; one lost reply per node and one across a crash. At the end, and again after stopping and starting the six, it checks the same text, clock and set of operation ids `{from, seq}` on all six (and ids `1..clock` with no gaps), each lost-reply marker exactly once, nothing waiting, nobody blocked or offline, and the state equal before and after the restart.
 
-It emulates the page's HTTP, not a browser: the page's JavaScript is only checked by reading it.
+It emulates the page's HTTP, not a browser. The page's own JavaScript is tested by the next script.
+
+## The page's JavaScript, against real nodes
+
+`scripts/navegador/correr.sh` starts three nodes of this code (web on 4401 … 4403) and runs Diego's page, as each node serves it, in jsdom: its `<script>` runs unchanged, with the real `fetch`, only wrapped to lose a reply on purpose or to make a window stale. It checks: a lost reply after the server applied «A» (the page sends the same POST again and there is one «A»), a lost reply while the user keeps typing, two windows of the same node (the stale one gets 409 and nothing is lost or doubled), two nodes typing at once (no 409 from remote authors, nothing lost), the State, Nodes and Raw tabs, and leaving and joining shown in the header. It fails on any JavaScript error.
+
+```sh
+(cd scripts/navegador && npm install)   # once: jsdom (Node 18 or later)
+scripts/navegador/correr.sh             # about 1 minute; exit 0 if everything holds
+```
+
+jsdom runs the code but draws nothing: layout and look are not checked.
+
+## Each group, on its Raspberry Pi
+
+Every Pi runs the same code: the same commit of this folder for all the groups.
+
+1. The router of PROTOCOL.md (WPA2, no client isolation, multicast allowed).
+2. Build with **your own** SSH key in `~/.ssh`: only the keys of whoever builds the firmware can `ssh` into the Pi.
+3. `export MIX_TARGET=rpi4 HOTSPOT_SSID="<router>" HOTSPOT_PSK="<password>"`, then `mix deps.get`, `mix firmware`, `mix burn`.
+4. After booting, the Pi joins the router, names itself `<hostname>-<epoch>@<ip>`, finds the others by itself (multicast every 2 s, a sweep of the /24 every 10 s) and serves Diego's page on `http://<ip of the Pi>:4000`.
+5. Check in the page's **Nodes** tab that every Pi shows `in sync` and `same ✓`.
+
+Nothing to configure per group: the name and the identity witness are handled by the Pi. Don't copy `/data` from one Pi to another.
 
 ## Raspberry Pi 4
 
